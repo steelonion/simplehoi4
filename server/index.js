@@ -114,5 +114,5 @@ export async function makeServer(dir = root + 'data', initial = process.env.ADMI
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const server = await makeServer()
   const port = Number(process.env.PORT || 3000)
-  server.listen(port, process.env.HOST || '0.0.0.0', () => console.log('烽火纪元已启动，端口 ' + port))
+  server.listen(port, process.env.HOST || '0.0.0.0', () => console.log('村口雄心已启动，端口 ' + port))
 }

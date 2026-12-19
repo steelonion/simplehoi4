@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { makeServer } from '../server/index.js'
 
 test('真实 HTTP 会话：管理员发放账号，32 人同局，第 33 人被拒，重置后旧会话失效', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'ember-test-'))
+  const dir = await mkdtemp(join(tmpdir(), 'cunkou-test-'))
   const server = await makeServer(dir, 'test-admin-password')
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   t.after(async () => {

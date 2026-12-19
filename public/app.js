@@ -434,7 +434,7 @@ async function save() {
   const data = await api('save', { code: room.code })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }))
-  a.download = '烽火纪元-' + room.code + '-' + date(data.state.day) + '.json'
+  a.download = '村口雄心-' + room.code + '-' + date(data.state.day) + '.json'
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 10000)
   message('战局存档已生成')
