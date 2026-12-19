@@ -8,15 +8,44 @@ import { loadSave, SAVE_VERSION } from '../server/saves.js'
 
 test('种子复现地图，每省双向相邻，每个阵营的领土连通', () => {
   for (const n of [2, 3, 5, 7, 12, 32]) {
-    const { land } = generate('远山', n)
-    assert.deepEqual(land, generate('远山', n).land)
+    const map = generate('远山', n)
+    const { land, water, continents } = map
+    assert.deepEqual(map, generate('远山', n))
+    assert.equal(land.length + water.length, n > 16 ? 2016 : 1320)
+    assert.ok(water.length >= (land.length + water.length) * 0.22)
+    const ocean = new Set([water[0]])
+    for (const tile of ocean) {
+      for (const i of tile.links) {
+        assert.ok(water[i].links.includes(tile.id))
+        ocean.add(water[i])
+      }
+      for (const i of tile.shores) assert.ok(land[i].waters.includes(tile.id))
+    }
+    assert.equal(ocean.size, water.length)
+    const seen = new Set()
+    let masses = 0
+    for (const tile of land) {
+      if (seen.has(tile)) continue
+      masses++
+      const group = new Set([tile])
+      for (const p of group) {
+        assert.equal(p.continent, tile.continent)
+        seen.add(p)
+        for (const i of p.links) group.add(land[i])
+      }
+    }
+    assert.ok(masses >= 2)
+    assert.equal(masses, continents)
     assert.notDeepEqual(land[0], generate('群岛', n).land[0])
     for (const p of land) {
+      assert.equal(p.coast, p.waters.length > 0)
+      for (const i of p.waters) assert.ok(water[i].shores.includes(p.id))
       assert.ok(p.name && !p.name.includes('undefined'))
       for (const i of p.links) assert.ok(land[i].links.includes(p.id))
     }
     for (let i = 0; i < n; i++) {
       const capital = land.find((p) => p.capital === i)
+      assert.ok(capital.coast)
       const group = new Set([capital])
       for (const p of group) for (const j of p.links) if (land[j].home === i) group.add(land[j])
       assert.equal(group.size, land.filter((p) => p.home === i).length)
@@ -104,4 +133,22 @@ test('联机断线重入保留席位，主动离开交接房主', () => {
   assert.equal(result.host, 'b')
   assert.equal(result.speed, 0)
   assert.equal(result.seats[0], null)
+})
+
+test('两方没有陆地边界时，双方 AI 都能组织跨海登陆', () => {
+  const game = newGame('登陆', 2),
+    room = { game, seats: [null, null], speed: 1, revision: 1 }
+  const { map, state } = game
+  assert.ok(map.land.every((p) => p.links.every((i) => map.land[i].home === p.home)))
+  const actors = new Set()
+  for (let day = 0; day < 12; day++) {
+    stepRoom(room)
+    for (const order of state.orders)
+      if (order.landing) {
+        actors.add(order.actor)
+        assert.notEqual(map.land[order.from].continent, map.land[order.to].continent)
+      }
+  }
+  assert.equal(actors.size, 2)
+  assert.ok(state.cells.some((c, i) => map.land[i].home !== c.owner))
 })

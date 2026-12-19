@@ -25,15 +25,15 @@ const capitals =
 
 // Intersect the bisector half-planes around a site. The tag describes the
 // incoming edge, so provinces sharing an edge also share its neighbor ID.
-function polygon(a, sites, step) {
+function polygon(a, sites, step, width, height) {
   let poly = [
-    [-500, -500, -1],
-    [1700, -500, -1],
-    [1700, 1400, -1],
-    [-500, 1400, -1],
+    [0, 0, -1],
+    [width, 0, -1],
+    [width, height, -1],
+    [0, height, -1],
   ]
   for (const b of sites) {
-    if (a === b || distance(a, b) > step * 3.6) continue
+    if (a === b || (a.x - b.x) ** 2 + (a.y - b.y) ** 2 > 9 * step * step) continue
     const dx = b.x - a.x,
       dy = b.y - a.y
     const half = (b.x * b.x + b.y * b.y - a.x * a.x - a.y * a.y) / 2
@@ -55,55 +55,124 @@ function polygon(a, sites, step) {
   return poly
 }
 
-function assign(land, count, rng) {
-  const nearest = (x, y, valid = () => true) =>
-    land.filter(valid).sort((a, b) => distance(a, { x, y }) - distance(b, { x, y }))[0]
-  const starts = []
-  for (let i = 0; i < count; i++) {
-    let a
-    if (count <= 7) {
-      const angle =
-        ((i - (count >= 5 ? 1 : 0)) * Math.PI * 2) / (count >= 5 ? count - 1 : count) -
-        0.12 +
-        (rng() - 0.5) * 0.24
-      const r = count >= 5 && !i ? 0 : 0.66
-      a = nearest(
-        600 + 500 * r * Math.cos(angle),
-        450 + 380 * r * Math.sin(angle),
-        (p) => p.home === undefined,
-      )
-    } else if (!i) a = nearest(600, 450)
-    else {
-      const score = (p) => Math.min(...starts.map((b) => distance(p, b))) * (p.coast ? 0.74 : 1)
-      a = land.filter((p) => p.home === undefined).sort((a, b) => score(b) - score(a))[0]
-    }
-    a.home = i
-    a.capital = i
-    a.name = capitals[i]
-    a.type = 0
-    starts.push(a)
+// Flood fill uses actual shared edges. Only the largest ocean is navigable.
+function components(sites, land) {
+  const seen = new Set(),
+    groups = []
+  for (const site of sites) {
+    if (site.land !== land || seen.has(site)) continue
+    const group = [site]
+    seen.add(site)
+    for (const p of group)
+      for (const i of p.adj) {
+        const q = sites[i]
+        if (q.land === land && !seen.has(q)) {
+          seen.add(q)
+          group.push(q)
+        }
+      }
+    groups.push(group)
   }
-  const groups = starts.map((p) => [p])
-  // Expand through existing borders. Give the smallest territories first pick.
-  let remaining = land.length - count
-  while (remaining) {
-    let progress = 0
-    for (const group of [...groups].sort((a, b) => a.length - b.length)) {
-      const options = group
-        .flatMap((p) => p.links)
-        .map((id) => land[id])
-        .filter((b) => b.home === undefined)
-      if (!options.length) continue
-      const d = (p) => distance(group[0], p)
-      const next = options.sort((a, b) => d(a) - d(b))[0]
-      next.home = group[0].home
-      group.push(next)
-      remaining--
-      progress++
+  return groups.sort((a, b) => b.length - a.length)
+}
+
+function assign(land, continents, count, rng) {
+  // First seed each landmass, then allocate additional seats in proportion to area.
+  const starts = [],
+    groups = continents.map((c) => ({ area: c, capitals: [] }))
+  for (let id = 0; id < count; id++) {
+    const g = groups
+      .slice()
+      .sort(
+        (a, b) =>
+          b.area.length / (b.capitals.length || 0.01) - a.area.length / (a.capitals.length || 0.01),
+      )[0]
+    const choices = g.area.filter((p) => p.coast && p.home === undefined && p.links.length >= 2)
+    if (!choices.length) return false
+    let best = -1,
+      chosen
+    for (const p of choices) {
+      const score = g.capitals.length
+        ? Math.min(...g.capitals.map((c) => distance(c, p)))
+        : p.links.length + rng()
+      if (score > best) {
+        best = score
+        chosen = p
+      }
     }
-    if (!progress) return false
+    Object.assign(chosen, { home: id, capital: id, name: capitals[id], type: 0 })
+    starts.push({ capital: chosen, border: new Set(chosen.links), size: 1 })
+    g.capitals.push(chosen)
   }
-  return groups.every((g) => g.length >= 3)
+  let left = land.length - count
+  while (left) {
+    const before = left
+    for (const g of starts.sort((a, b) => a.size - b.size)) {
+      let best = Infinity,
+        q
+      for (const i of g.border) {
+        const p = land[i]
+        if (p.home !== undefined) {
+          g.border.delete(i)
+          continue
+        }
+        const d = distance(p, g.capital)
+        if (d < best) {
+          best = d
+          q = p
+        }
+      }
+      if (!q) continue
+      q.home = g.capital.home
+      for (const i of q.links) g.border.add(i)
+      g.size++
+      left--
+    }
+    if (before === left) return false
+  }
+  return starts.every((g) => g.size >= 4 && g.size < land.length * 0.58)
+}
+
+const namesA = '白黑青灰红蓝金银寒暮风雾远赤雪落东南西北岩龙云星碧月松柏杉海春秋'
+const namesB = '河谷港林湾岭原湖山泉滩泽江门池关石野台峰溪峡浦城川沙洲田渡桥岛坡'
+function splitWorld(sites, width, height, step, count, rng) {
+  // Distort a set of seeded continental basins and leave channels between them.
+  const n = Math.min(count, 3 + Math.floor(rng() * 4))
+  const centers = []
+  for (let i = 0; i < n; i++) {
+    let pick,
+      score = -1
+    for (let j = 0; j < 18; j++) {
+      const pos = { x: width * (0.15 + 0.7 * rng()), y: height * (0.17 + 0.66 * rng()) }
+      const d = centers.length ? Math.min(...centers.map((c) => distance(c, pos))) : rng()
+      if (d > score) {
+        score = d
+        pick = pos
+      }
+    }
+    centers.push(pick)
+  }
+  const phase = rng() * 6.28
+  for (const p of sites) {
+    const { x, y } = p
+    const w = {
+      x: x + step * (1.15 * Math.sin(y / 210 + phase) + 0.45 * Math.cos(x / 125 + y / 100)),
+      y: y + step * (1.2 * Math.cos(x / 235 - phase) + 0.55 * Math.sin(y / 107 - x / 160)),
+    }
+    const ds = centers.map((c) => distance(w, c)).sort((a, b) => a - b)
+    const edge = Math.min(x, y, width - x, height - y) / step
+    const shore =
+      2.6 + Math.sin(x / 165 + y / 117 + phase) + 0.7 * Math.sin(y / 180 - x / 80) + (rng() - 0.5) * 1.45
+    p.land =
+      edge > Math.max(1.25, shore) &&
+      ds[1] - ds[0] > step * (1.55 + rng() * 1.1) &&
+      ds[0] < Math.sqrt((width * height) / n) * (0.67 + 0.16 * rng())
+  }
+  for (const lake of components(sites, false).slice(1)) for (const p of lake) p.land = true
+  const groups = components(sites, true)
+  const keep = groups.filter((g, i) => i < count && g.length >= 12)
+  for (const g of groups) if (!keep.includes(g)) for (const p of g) p.land = false
+  return keep
 }
 
 export function generate(seed, count) {
@@ -116,39 +185,60 @@ export function generate(seed, count) {
     seed.length > 48
   )
     throw Error('种子或阵营数无效')
-  const rng = random(seed)
-  const step = Math.min(102, 280 / Math.sqrt(count))
-  for (let attempt = 0; attempt < 50; attempt++) {
-    const sites = []
-    const phase = rng() * 6.28
-    for (let j = -Math.ceil(650 / step); j <= Math.ceil(650 / step); j++) {
-      for (let i = -Math.ceil(810 / step); i <= Math.ceil(810 / step); i++) {
-        const x = (i + (j % 2) * 0.5 + (rng() - 0.5) * 0.61) * step
-        const y = (j * 0.89 + (rng() - 0.5) * 0.6) * step
-        const t = Math.atan2(y / 383, x / 525)
-        const r = Math.hypot(x / 525, y / 383)
-        const edge =
-          1 +
-          0.086 * Math.sin(5 * t + phase) +
-          0.059 * Math.sin(9 * t - phase) +
-          0.043 * Math.cos(13 * t) +
-          0.13 * (rng() - 0.5)
-        sites.push({ x: 600 + x, y: 450 + y, land: r < edge, id: -1 })
+  const rng = random(seed),
+    step = 80,
+    cols = count > 16 ? 56 : 44,
+    rows = count > 16 ? 36 : 30
+  const width = cols * step,
+    height = rows * step
+  for (let attempt = 0; attempt < 64; attempt++) {
+    const sites = Array.from({ length: rows * cols }, (_, id) => ({
+      id,
+      x: ((id % cols) + 0.5 + (rng() - 0.5) * 0.71) * step,
+      y: (Math.floor(id / cols) + 0.5 + (rng() - 0.5) * 0.71) * step,
+    }))
+    for (const p of sites) {
+      const near = []
+      const row = Math.floor(p.id / cols),
+        col = p.id % cols
+      for (let j = Math.max(0, row - 3); j <= Math.min(rows - 1, row + 3); j++)
+        for (let i = Math.max(0, col - 3); i <= Math.min(cols - 1, col + 3); i++)
+          near.push(sites[j * cols + i])
+      p.poly = polygon(p, near, step, width, height)
+      p.adj = p.poly.map((v) => v[2]).filter((i) => i >= 0)
+    }
+    const groups = splitWorld(sites, width, height, step, count, rng)
+    const land = sites.filter((p) => p.land),
+      water = sites.filter((p) => !p.land)
+    if (groups.length < 2 || land.length < sites.length * 0.3 || water.length < sites.length * 0.22)
+      continue
+    if (count === 2 && groups[0].length >= land.length * 0.56) continue
+    land.forEach((p, i) => (p.id = i))
+    water.forEach((p, i) => (p.id = i))
+    for (const [i, g] of groups.entries()) for (const p of g) p.continent = i
+    for (const p of sites) {
+      const adjacent = p.adj.map((i) => sites[i])
+      p.links = adjacent.filter((q) => q.land === p.land).map((q) => q.id)
+      const across = adjacent.filter((q) => q.land !== p.land).map((q) => q.id)
+      // Edge tag: land ID, -1 world edge, or -2 minus the water ID.
+      for (const v of p.poly)
+        if (v[2] >= 0) {
+          const q = sites[v[2]]
+          v[2] = q.land ? q.id : -2 - q.id
+        }
+      delete p.adj
+      if (p.land) {
+        p.waters = across
+        p.coast = !!across.length
+        p.type = rng() < 0.4 ? 0 : 1 + Math.floor(rng() * 3)
+        p.name = namesA[p.id % 32] + namesB[Math.floor(p.id / 32) % 32] + (p.id < 1024 ? '郡' : '州')
+      } else {
+        p.shores = across
+        p.name = (across.length ? '近海' : '远洋') + ' ' + String(p.id + 1).padStart(4, '0')
       }
     }
-    const land = sites.filter((p) => p.land)
-    land.forEach((p, i) => (p.id = i))
-    for (const p of land) {
-      p.poly = polygon(p, sites, step)
-      p.coast = p.poly.some((v) => v[2] === -1)
-      p.links = p.poly.map((v) => v[2]).filter((id) => id >= 0)
-      p.type = rng() < 0.4 ? 0 : 1 + Math.floor(rng() * 3)
-      p.name =
-        '白黑青灰红蓝金银寒暮风雾远赤雪落东南西北岩龙云星碧月松柏杉海春秋'[p.id % 32] +
-        '河谷港林湾岭原湖山泉'[Math.floor(p.id / 32)] +
-        '郡'
-    }
-    if (assign(land, count, rng)) return { land, step }
+    if (assign(land, groups, count, rng))
+      return { land, water, width, height, step, continents: groups.length }
   }
   throw Error('地图生成失败，请换一个种子')
 }

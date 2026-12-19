@@ -3,13 +3,24 @@ import { check, command, newGame, advance, RuleError } from '../engine/game.js'
 import { decide } from '../controllers/strategist.js'
 import { loadSave, SAVE_VERSION } from './saves.js'
 
+// Terrain and sea links never change. Reuse one detached, read-only copy per room.
+function freezeMap(node) {
+  if (node && typeof node === 'object') {
+    for (const child of Object.values(node)) freezeMap(child)
+    Object.freeze(node)
+  }
+  return node
+}
+
 export function stepRoom(room) {
   const { game, seats } = room
   // Give policies a detached observation. Neither map nor state is shared with
   // the live engine. Every controller goes through command(), including bots.
-  const snapshot = structuredClone(game)
+  let snapshot
   for (const [id, name] of seats.entries())
     if (!name) {
+      room.observationMap ??= freezeMap(structuredClone(game.map))
+      snapshot ??= { map: room.observationMap, state: structuredClone(game.state) }
       for (const order of decide(snapshot, id)) {
         // A prior fleet deployment may have changed control after observation.
         // Reject stale orders exactly as we do for remote clients.

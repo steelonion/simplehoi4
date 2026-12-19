@@ -1,12 +1,6 @@
 import { nations } from './map.js'
 import { detach } from './forces.js'
 
-export const seas = ['北境海', '东湾海', '南星洋', '西岚海']
-export function sector(region) {
-  const x = (region.x - 600) / 525,
-    y = (region.y - 450) / 383
-  return Math.abs(x) > Math.abs(y) ? (x > 0 ? 1 : 3) : y > 0 ? 2 : 0
-}
 export const hasPort = (s, map, id) => map.land.some((r) => r.coast && s.cells[r.id].owner === id)
 export function presence(s, id, zone, naval) {
   const p = s.players[id]
@@ -30,13 +24,31 @@ export function support(s, id, target) {
   if (p.air?.target !== target || p.air.mode !== 'support' || control(s, target, false) !== id) return 0
   return Math.min(p.tech.includes('dive') ? 0.5 : 0.3, p.stock.bomber * 0.1)
 }
+// Search only connected water, never straight through a peninsula.
+export function seaRoute(map, from, zone) {
+  const start = map.land[from].waters
+  const prev = new Map(start.map((i) => [i, null]))
+  const queue = [...start]
+  for (const i of queue) {
+    if (i === zone) {
+      const path = []
+      for (let j = i; j !== null; j = prev.get(j)) path.push(j)
+      return path.reverse()
+    }
+    for (const j of map.water[i].links)
+      if (!prev.has(j)) {
+        prev.set(j, i)
+        queue.push(j)
+      }
+  }
+  return []
+}
+export const crossingDays = (route) => 4 + Math.floor((route.length - 1) / 6)
 export function landingTargets(s, map, actor, from) {
-  if (!map.land[from].coast || s.cells[from].owner !== actor) return []
+  if (!map.land[from]?.coast || s.cells[from].owner !== actor) return []
   const zone = s.players[actor].fleet
   if (zone === null || control(s, zone, true) !== actor) return []
-  return map.land.filter(
-    (r) => r.coast && sector(r) === zone && r.id !== from && s.cells[r.id].owner !== actor,
-  )
+  return map.water[zone].shores.filter((i) => s.cells[i].owner !== actor).map((i) => map.land[i])
 }
 export function resolveTheaters(s, map, log) {
   // Resolve against pre-combat force levels so player order cannot decide a tie.
@@ -56,7 +68,7 @@ export function resolveTheaters(s, map, log) {
     if (naval) {
       p.stock.escort--
       if (!p.stock.escort) p.fleet = null
-      log(s, seas[zone] + '交战，损失 1 艘护航舰', id)
+      log(s, map.water[zone].name + '交战，损失 1 艘护航舰', id)
     } else {
       const fighter = p.stock.fighter > 0
       p.stock[fighter ? 'fighter' : 'bomber']--

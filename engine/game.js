@@ -8,6 +8,7 @@ import {
   tech,
   resizeIndustry,
   design,
+  templateError,
   power,
   cohorts,
   detach,
@@ -15,11 +16,24 @@ import {
   subtract,
   equipped,
 } from './forces.js'
-import { hasPort, landingTargets, support, control, sector, seas, resolveTheaters } from './theater.js'
+import {
+  hasPort,
+  landingTargets,
+  support,
+  control,
+  seaRoute,
+  crossingDays,
+  resolveTheaters,
+} from './theater.js'
 export const costs = {
-  recruit: { title: '征募部队', supply: 30, people: 10, days: 2, field: 'troops', amount: 3 },
+  recruit: { title: '征募部队', field: 'troops', amount: 3 },
   factory: { title: '建设工厂', supply: 90, people: 0, days: 5, field: 'factories', amount: 1 },
   fort: { title: '修筑工事', supply: 45, people: 0, days: 3, field: 'fort', amount: 1 },
+}
+export function jobCost(type, template) {
+  if (type !== 'recruit') return costs[type]
+  const { people, supply, days } = design(template)
+  return { ...costs.recruit, people, supply, days }
 }
 export class RuleError extends Error {}
 export function check(valid, msg = '存档格式无效') {
@@ -36,7 +50,10 @@ export function newGame(seed, count) {
     Object.assign(cells[capital.id], { troops: 12, factories: 3, fort: 1 })
     const others = own
       .filter((p) => p !== capital)
-      .map((p) => ({ p, rank: rng() + (p.links.some((i) => cells[i].owner !== id) ? 1 : 0) }))
+      .map((p) => ({
+        p,
+        rank: rng() + (p.links.some((i) => cells[i].owner !== id) ? 1 : p.coast ? 0.65 : 0),
+      }))
     others
       .sort((a, b) => b.rank - a.rank)
       .slice(0, 3)
@@ -46,7 +63,16 @@ export function newGame(seed, count) {
   }
   const state = { seed, players, cells, day: 0, orders: [], winner: null, logs: [] }
   players.forEach((p, id) => Object.assign(p, initialForces(stats(state, id).industry)))
-  log(state, '战役地图已生成，共 ' + cells.length + ' 个省份')
+  log(
+    state,
+    '战役地图已生成，共 ' +
+      cells.length +
+      ' 省 · ' +
+      map.water.length +
+      ' 海格 · ' +
+      map.continents +
+      ' 大陆',
+  )
   log(state, count + ' 个阵营已完成动员')
   return { map, state }
 }
@@ -72,15 +98,15 @@ export function strength(cell, region, s) {
   const bonus =
     (s.players[cell.owner].tech.includes('drill') ? 0.1 : 0) + support(s, cell.owner, region.id)
   return (
-    power(cell.troops, cell.units, 'defense') *
+    power(cell.troops, cell.units, 'defense', region.type === 2) *
     (1 + defense[region.type] / 100 + 0.25 * cell.fort + bonus)
   )
 }
-export function attackValue(s, o) {
+export function attackValue(s, o, region) {
   const p = s.players[o.actor]
   const bonus = (p.tech.includes('assault') ? 0.15 : 0) + support(s, o.actor, o.to)
   return (
-    power(o.amount, o.units, 'attack') *
+    power(o.amount, o.units, 'attack', region.type === 2) *
     (1 + bonus) *
     (o.landing && !p.tech.includes('landing') ? 0.75 : 1)
   )
@@ -105,11 +131,13 @@ export function command({ state: s, map }, actor, order) {
       log(s, '装备生产计划已调整', actor)
       return
     }
-    case 'template':
-      check(validTemplate(template, p), '需要 3 至 6 个营，装甲营需要装甲车辆科技')
+    case 'template': {
+      const error = templateError(template, p)
+      check(!error, error)
       p.template = template
       log(s, '采用新编制 · ' + design(template).detail, actor)
       return
+    }
     case 'research': {
       const key = order.project
       check(
@@ -145,13 +173,13 @@ export function command({ state: s, map }, actor, order) {
         return
       }
       check(
-        Number.isInteger(order.zone) && seas[order.zone] && hasPort(s, map, actor),
+        Number.isInteger(order.zone) && map.water[order.zone] && hasPort(s, map, actor),
         '需要沿海省份与有效海区',
       )
       check(p.stock.escort > 0 && p.supply >= 10, '需要护航舰和 10 补给')
       p.fleet = order.zone
       p.supply -= 10
-      log(s, '舰队前往' + seas[p.fleet] + '巡逻', actor)
+      log(s, '舰队前往' + map.water[p.fleet].name + '巡逻', actor)
       return
   }
   check(Number.isInteger(from) && c?.owner === actor, '无法指挥该省份')
@@ -170,19 +198,21 @@ export function command({ state: s, map }, actor, order) {
       )
       check(p.stock.transport >= Math.ceil(amount / 2), '运输船不足')
     } else check(map.land[from].links.includes(to), '只能向相邻省份行军')
+    const route = landing ? seaRoute(map, from, p.fleet) : []
+    check(!landing || route.length, '没有可通航的水路')
     const cost = amount * (landing ? 4 : 2)
     check(p.supply >= cost, '补给不足')
     const units = detach(c, amount, template)
     subtract(c, amount, units)
     p.supply -= cost
     if (landing) p.stock.transport -= Math.ceil(amount / 2)
-    const due = s.day + (landing ? 4 : map.land[to].type === 2 ? 3 : 2)
-    s.orders.push({ actor, type, from, to, amount, due, units, landing })
+    const due = s.day + (landing ? crossingDays(route) : map.land[to].type === 2 ? 3 : 2)
+    s.orders.push({ actor, type, from, to, amount, due, units, landing, route })
     log(s, amount + ' 个师向' + map.land[to].name + (landing ? '渡海' : '行军'), actor)
     return
   }
   check(typeof type === 'string' && Object.hasOwn(costs, type), '未知指令')
-  const job = costs[type]
+  const job = jobCost(type, p.template)
   check(!s.orders.some((o) => o.from === from && o.type !== 'move'), '该省生产队列已满')
   check(type === 'recruit' || c[job.field] < 3, '已达到最高等级')
   check(p.people >= job.people && p.supply >= job.supply, '人力或补给不足')
@@ -202,7 +232,7 @@ function arrive(s, map, o) {
   const { actor, from, to, amount, units } = o
   const c = s.cells[to],
     region = map.land[to]
-  if (o.landing && control(s, sector(region), true) !== actor) {
+  if (o.landing && control(s, o.route.at(-1), true) !== actor) {
     const home = s.cells[from]
     if (home.owner === actor) merge(home, amount, units)
     log(s, '失去制海权，登陆部队' + (home.owner === actor ? '折返' : '覆灭'), actor)
@@ -213,7 +243,7 @@ function arrive(s, map, o) {
     log(s, region.name + '收到增援 ' + amount + ' 师', actor)
     return
   }
-  const attack = attackValue(s, o),
+  const attack = attackValue(s, o, region),
     defend = strength(c, region, s)
   if (attack > defend) {
     const previous = c.owner

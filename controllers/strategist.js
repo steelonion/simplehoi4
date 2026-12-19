@@ -1,7 +1,7 @@
 // A policy receives an observation and emits orders. No mutation of the observed game.
-import { stats, strength, attackValue, costs } from '../engine/game.js'
-import { ledger, tech, detach, equipped } from '../engine/forces.js'
-import { hasPort, sector, landingTargets, control } from '../engine/theater.js'
+import { stats, strength, attackValue, costs, jobCost } from '../engine/game.js'
+import { ledger, tech, detach, equipped, basic, artillery, armor, design } from '../engine/forces.js'
+import { hasPort, landingTargets, control } from '../engine/theater.js'
 
 function planIndustry(p, industry, coast) {
   const targets = { rifle: 30, gun: 15, fighter: 6, bomber: 4 }
@@ -28,6 +28,7 @@ export function decide({ state: s, map }, id) {
   if (!own.length) return orders
   const enemy = (i) => s.cells[i].owner !== id
   const front = own.filter((r) => r.links.some(enemy))
+  if (!front.length) front.push(...own.filter((r) => r.coast))
   const busy = (p, moving) => s.orders.some((o) => o.from === p.id && (o.type === 'move') === moving)
   const coast = hasPort(s, map, id)
   if (!me.research) {
@@ -49,7 +50,11 @@ export function decide({ state: s, map }, id) {
     )
     if (amount < 1) return
     const order = { type: 'move', from: r.id, to: i, amount, landing }
-    const value = attackValue(s, { ...order, actor: id, units: detach(s.cells[r.id], amount) })
+    const value = attackValue(
+      s,
+      { ...order, actor: id, units: detach(s.cells[r.id], amount) },
+      map.land[i],
+    )
     attacks.push({ order, margin: value - strength(s.cells[i], map.land[i], s) })
   }
   for (const r of own) {
@@ -81,11 +86,34 @@ export function decide({ state: s, map }, id) {
       }
     }
   }
-  if (coast && me.stock.escort && supply >= 60 && me.fleet === null) {
-    const target = map.land.find((r) => r.coast && enemy(r.id) && control(s, sector(r), true) === null)
-    if (target) {
-      orders.push({ type: 'fleet', zone: sector(target) })
-      supply -= 10
+  // Keep covering a convoy until it arrives. Otherwise patrol near a weak hostile shore.
+  if (
+    coast &&
+    me.stock.escort &&
+    supply >= 35 &&
+    !s.orders.some((o) => o.actor === id && o.landing) &&
+    !best?.order.landing
+  ) {
+    if (
+      me.fleet === null ||
+      !map.water[me.fleet].shores.some(enemy) ||
+      control(s, me.fleet, true) !== id
+    ) {
+      const home = own.find((r) => r.coast && s.cells[r.id].troops > 1) || own[0]
+      let score = Infinity,
+        zone = null
+      for (const r of map.land)
+        if (r.coast && enemy(r.id)) {
+          const cost = s.cells[r.id].troops * 200 + Math.hypot(home.x - r.x, home.y - r.y)
+          if (cost < score) {
+            zone = r.waters[0]
+            score = cost
+          }
+        }
+      if (zone !== null && zone !== me.fleet) {
+        orders.push({ type: 'fleet', zone })
+        supply -= 10
+      }
     }
   }
   const target = best?.order.to ?? front[0]?.links.find(enemy)
@@ -101,18 +129,18 @@ export function decide({ state: s, map }, id) {
   const r = available[(s.day + id) % available.length]
   if (r) {
     const c = s.cells[r.id]
-    const template = ['2121', '3200', '3000'].find(
-      (k) => (k !== '2121' || me.tech.includes('armor')) && equipped(me, k),
+    const template = [armor, artillery, basic].find(
+      (k) => (k !== armor || me.tech.includes('armor')) && equipped(me, k),
     )
     const type =
       supply > 210 && c.factories < 2 && s.day % 2
         ? 'factory'
-        : me.people >= 10 && template
+        : template && me.people >= design(template).people
           ? 'recruit'
           : c.fort < 2
             ? 'fort'
             : 'factory'
-    if (supply >= costs[type].supply && (type === 'recruit' || c[costs[type].field] < 3)) {
+    if (supply >= jobCost(type, template).supply && (type === 'recruit' || c[costs[type].field] < 3)) {
       if (type === 'recruit' && template !== me.template) orders.push({ type: 'template', template })
       orders.push({ type, from: r.id })
     }

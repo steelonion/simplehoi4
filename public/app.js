@@ -1,8 +1,8 @@
-import { openPanel, toolbar } from './command.js'
+import { openPanel, toolbar, navalReport } from './command.js'
 import { design, equipped, cohorts, detach, tech } from '/engine/forces.js'
-import { landingTargets, sector, seas } from '/engine/theater.js'
+import { landingTargets, seaRoute, crossingDays } from '/engine/theater.js'
 import { generate, nations, terrain, defense } from '/engine/map.js'
-import { stats, costs, strength, attackValue } from '/engine/game.js'
+import { stats, costs, strength, attackValue, jobCost } from '/engine/game.js'
 import { createAtlas, color } from './atlas.js'
 import { icon } from './icons.js'
 
@@ -22,6 +22,7 @@ let user,
   room,
   map,
   selected,
+  water = null,
   moving = false,
   polling = false,
   messageTimer,
@@ -29,19 +30,28 @@ let user,
 let invite = new URLSearchParams(location.search).get('room')?.toUpperCase()
 $('departments').innerHTML = toolbar()
 function panel(key) {
+  if (key === 'air' && water !== null) return message('请先选择航空任务的目标省份')
   openPanel(key, {
     room,
     map,
     selected,
+    water,
+    pick: () => {
+      moving = false
+      document.querySelector('[data-layer="3"]').click()
+      atlas.center()
+      message('选择海格查看巡逻与登陆目标')
+    },
     show,
     close,
     order,
     message,
     land: () => {
+      water = null
       moving = 'landing'
       if (document.querySelector('[data-layer="3"]').classList.contains('active'))
         document.querySelector('[data-layer="0"]').click()
-      atlas.center()
+      atlas.focus(map.water[room.state.players[room.seat].fleet])
       render()
     },
   })
@@ -122,11 +132,12 @@ function openGame(data) {
   invite = null
   history.replaceState({}, '', location.pathname)
   map = generate(room.state.seed, room.seats.length)
+  water = null
   selected = home().id
   $('loginForm').reset()
   $('game').hidden = false
   $('login').hidden = true
-  atlas.setMap(map, room.state.seed)
+  atlas.setMap(map, home())
   render()
 }
 function accept(data) {
@@ -206,9 +217,9 @@ function render() {
     ? costs[job.type].title + '中 · 还需 ' + (job.due - s.day) + ' 天'
     : '征募 · ' + design(me.template).name
   $('info').innerHTML = `
-   <div class="scene"><div>${flag(c.owner)}<span>${nations[c.owner]}</span></div>
+   <div class="scene terrain-${p.type}" style="--tint:${color(c.owner)}"><div>${flag(c.owner)}<span>${nations[c.owner]}</span></div>
      <h2>${p.name} ${p.capital === undefined ? '' : '<small>' + icon('star') + ' 首都</small>'}</h2>
-     ${air.length ? '<small class="airTag">' + icon('air') + air.slice(0, 2).join(' / ') + '</small>' : ''}<small>${p.coast ? seas[sector(p)] + ' · ' : ''}${terrain[p.type]}　·　地形防御 +${defense[p.type]}%</small>
+     ${air.length ? '<small class="airTag">' + icon('air') + air.slice(0, 2).join(' / ') + '</small>' : ''}<small>${p.coast ? '沿海 · ' : ''}${terrain[p.type]}　·　地形防御 +${defense[p.type]}%</small>
    </div>
    <div class="metrics">${[
      ['army', '驻军', c.troops + ' 师'],
@@ -222,14 +233,15 @@ function render() {
      active
        ? `<h3>${desc}</h3>
    ${Object.entries(costs)
-     .map(([key, j]) => {
+     .map(([key]) => {
+       const j = jobCost(key, me.template)
        const max = key !== 'recruit' && c[j.field] >= 3
        const lacks = key === 'recruit' && !equipped(me, me.template)
        const label = lacks
          ? '装备不足'
          : max
            ? '已满级'
-           : (j.people ? '10K 人力 · ' : '') + j.supply + ' 补给'
+           : (j.people ? j.people + 'K 人力 · ' : '') + j.supply + ' 补给'
        return btn(
          key,
          key,
@@ -245,6 +257,17 @@ function render() {
    ${p.links.some((i) => s.cells[i].owner === seat && s.cells[i].troops > 1) && s.winner === null ? btn('attack', 'move', '选择进攻部队', 'primary') : btn('focus', 'target', '返回我方领土')}`
    }
    </div>`
+  if (water !== null) {
+    const tile = map.water[water]
+    const active = me.fleet === water
+    $('info').innerHTML =
+      `<div class="scene marine"><div>${icon('anchor')} 海洋地块</div><h2>${tile.name}</h2>
+      <small>${tile.shores.length ? '沿岸水域' : '远洋水域'}　·　${active ? '我方巡逻中' : '可部署舰队'}</small></div>
+      <div class="orders marineOrders"><h3>海上情报</h3>${navalReport(s, map, water)}
+      ${btn('patrol', 'anchor', active ? '召回舰队' : '派遣舰队 · 10 补给', 'primary', s.winner !== null ? 'disabled' : '')}
+      ${btn('backland', 'back', '返回 ' + p.name)}
+      </div>`
+  }
   $('journal').innerHTML =
     `<h3>${icon('log')}战地日志 <button class="flat" data-act="logs">全部 ${icon('arrow')}</button></h3><div>${logs().slice(0, 5).join('')}</div>`
   const notice = $('notice')
@@ -260,14 +283,21 @@ function render() {
     ? tech[me.research.key].name + ' · 剩余 ' + (me.research.due - s.day) + ' 天'
     : '研究槽空闲'
   research.classList.toggle('idle', !me.research && me.tech.length < Object.keys(tech).length)
-  atlas.update(s, selected, moving, targets)
+  atlas.update(s, selected, moving, targets, water)
 }
 function logs() {
   return room.state.logs
     .filter((l) => l.who === null || l.who === room.seat)
     .map((l) => `<div class="entry"><time>${date(l.day).slice(5)}</time>${escapeHTML(l.text)}</div>`)
 }
-function select(id) {
+function select(id, marine = false) {
+  if (marine) {
+    if (moving) return message('请先完成或取消当前调动')
+    water = id
+    render()
+    return
+  }
+  water = null
   if (!moving) {
     selected = id
     render()
@@ -287,6 +317,7 @@ function movement(from, to, landing = false) {
     c = s.cells[from],
     dest = s.cells[to],
     region = map.land[to]
+  const days = landing ? crossingDays(seaRoute(map, from, me.fleet)) : region.type === 2 ? 3 : 2
   const rate = landing ? 4 : 2
   const max = Math.min(
     c.troops - 1,
@@ -298,7 +329,7 @@ function movement(from, to, landing = false) {
   show(
     landing ? '跨海登陆' : dest.owner === seat ? '增援部队' : '发起进攻',
     `<form id="moveForm"><h3>${map.land[from].name} → ${region.name}</h3>
-    <p>目标防御 ${strength(dest, region, s).toFixed(2)} · 预计 ${landing ? 4 : region.type === 2 ? 3 : 2} 天后抵达</p>
+    <p>目标防御 ${strength(dest, region, s).toFixed(2)} · 预计 ${days} 天后抵达</p>
     <label>调动编制<select name="template"><option value="">自动 · 优先进攻战力高的师</option>
     ${Object.entries(units)
       .map(
@@ -321,13 +352,17 @@ function movement(from, to, landing = false) {
   function estimate() {
     const amount = f.amount.valueAsNumber,
       template = f.template.value || undefined
-    const value = attackValue(s, {
-      actor: seat,
-      amount,
-      to,
-      landing,
-      units: detach(c, amount, template),
-    })
+    const value = attackValue(
+      s,
+      {
+        actor: seat,
+        amount,
+        to,
+        landing,
+        units: detach(c, amount, template),
+      },
+      region,
+    )
     $('estimate').textContent = f.amount.validity.valid
       ? '当前进攻战力 ' +
         value.toFixed(2) +
@@ -403,11 +438,11 @@ function help() {
     '作战手册',
     `<article>
    <h3>01　赢得战役</h3><p>控制至少 60% 的省份即可获胜。第 365 天按省份数、总兵力依次排名，仍相同则席位靠前者胜。</p>
-   <h3>02　推进时间</h3><p>房主点击播放或倍速开始。1 倍速每 3 秒推进一天，暂停时仍可下令。点击省份查看详情，拖动地图或用滚轮缩放。</p>
-   <h3>03　建设与动员</h3><p>每四省每日提供 1K 人力，向上取整。每个阵营每天获得 2 补给，每座工厂另产 2 补给。征募 3 个师需 2 天，工厂需 5 天，工事需 3 天。每省同时只能进行一项生产，被攻占时取消。</p>
+   <h3>02　推进时间</h3><p>房主点击播放或倍速开始。1 倍速每 3 秒推进一天，暂停时仍可下令。点击省份查看详情，拖动地图或用滚轮缩放。点击左下角小地图快速定位，点击右下角准星查看全图。</p>
+   <h3>03　建设与动员</h3><p>每四省每日提供 1K 人力，向上取整。每个阵营每天获得 2 补给，每座工厂另产 2 补给。每批征募 3 个师，按编制训练 2 至 6 天，工厂需 5 天，工事需 3 天。每省同时只能进行一项生产，被攻占时取消。</p>
    <h3>04　进攻与增援</h3><p>选择己方省份，点击调动部队，再选择相邻省。每省至少留守 1 个师，每师消耗 2 补给。行军需 2 天，进入山地需 3 天。进攻战力必须超过防御战力才能占领。每级工事增加 25% 防御，地形加成另计。同日命令按下达顺序结算。</p>
-   <h3>05　生产、编制和研究</h3><p>在生产页为装备分配工厂，在编制页组合 3 至 6 个营，可附加工兵连。征募时立即扣除装备并锁定模板。每次可研究一项科技，完成后永久生效。</p>
-   <h3>06　空军和海军</h3><p>选择省份后，在空军页派遣航空队支援或轰炸。切换地图的海区视图可查看四个海区的控制权。沿海阵营可在海军页派遣舰队巡逻。控制目标海区后，选择己方沿海省份，在海军页发起跨海登陆。海空交战每两天结算一次。战力相同时双方都不能取得控制权。</p>
+   <h3>05　生产、编制和研究</h3><p>在生产页为装备分配工厂，在编制页逐格编入 3 至 25 个营，另有 5 个不同类型的支援连槽位。作战营的总宽度决定基础征募补给。征募时立即扣除装备并锁定模板。每次可研究一项科技，完成后永久生效。</p>
+   <h3>06　空军和海军</h3><p>选择省份后，在空军页派遣航空队支援或轰炸。点击海洋地块可查看沿岸省份并派遣舰队巡逻。控制目标海岸相邻的海格后，选择己方沿海省份，在海军页发起跨海登陆。海空交战每两天结算一次。战力相同时双方都不能取得控制权。</p>
    <h3>07　联机与存档</h3><p>由管理员在右上角战局菜单的「账号管理」中创建账号。首次启动服务时，可在终端查看管理员 admin 的初始密码。房主新建战局时可选择 2 至 32 个阵营，空位由 AI 操作。朋友登录同一服务器后，在联机大厅输入房间码。</p><p>保存战局会下载 JSON 文件。读取存档将建立新房间，恢复保存者席位，其他人可重新加入并选择原阵营。服务关闭前请保存。</p></article>`,
   )
 }
@@ -497,11 +532,19 @@ const actions = {
   center: atlas.center,
   focus: () => {
     moving = false
+    water = null
     selected = home().id
     atlas.focus(home())
     render()
   },
   logs: () => show('战地日志', logs().join('') || '<p>暂无新战报</p>'),
+  patrol: () =>
+    order({ type: 'fleet', zone: room.state.players[room.seat].fleet === water ? null : water }),
+  backland: () => {
+    water = null
+    atlas.focus(map.land[selected])
+    render()
+  },
   move: () => {
     moving = true
     render()

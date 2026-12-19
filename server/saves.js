@@ -1,13 +1,13 @@
 import { check, costs } from '../engine/game.js'
 import { generate } from '../engine/map.js'
 import { basic, validTemplate, tech, linesAllowed, ledger, products, sum } from '../engine/forces.js'
-import { hasPort, seas } from '../engine/theater.js'
+import { hasPort, crossingDays } from '../engine/theater.js'
 
-export const SAVE_VERSION = 2
+export const SAVE_VERSION = 3
 
 const integer = (v, upper, lower = 0) => Number.isInteger(v) && v >= lower && v <= upper
 const known = (key) => typeof key === 'string' && Object.hasOwn(tech, key)
-function readPlayer(data, industry, coast, day, count) {
+function readPlayer(data, industry, coast, day, map) {
   const { people, supply } = data
   check(integer(people, 1000000) && integer(supply, 10000000))
   const { lines, template, research, air, fleet } = data
@@ -47,13 +47,13 @@ function readPlayer(data, industry, coast, day, count) {
   if (air !== null) {
     const { target, mode } = air
     check(
-      integer(target, count - 1) &&
+      integer(target, map.land.length - 1) &&
         ['bomb', 'support'].includes(mode) &&
         p.stock.bomber + p.stock.fighter > 0,
     )
     p.air = { target, mode }
   }
-  check(fleet === null || (coast && integer(fleet, seas.length - 1) && p.stock.escort > 0))
+  check(fleet === null || (coast && integer(fleet, map.water.length - 1) && p.stock.escort > 0))
   return p
 }
 function readUnits(units, total, p) {
@@ -85,7 +85,7 @@ export function loadSave(save) {
     industry[owner] += factories
   }
   const countries = players.map((data, id) =>
-    readPlayer(data, industry[id], hasPort({ cells }, map, id), day, cells.length),
+    readPlayer(data, industry[id], hasPort({ cells }, map, id), day, map),
   )
   const state = {
     seed,
@@ -102,8 +102,12 @@ export function loadSave(save) {
         units: readUnits(units, troops, countries[owner]),
       }
     }),
-    orders: orders.map(({ actor, from, type, due, to, amount, template, units, landing }) => {
-      check(player(actor) && integer(from, cells.length - 1) && integer(due, day + 5, day + 1))
+    orders: orders.map(({ actor, from, type, due, to, amount, template, units, landing, route }) => {
+      check(
+        player(actor) &&
+          integer(from, cells.length - 1) &&
+          integer(due, day + (type === 'move' ? map.water.length + 4 : 6), day + 1),
+      )
       const key = from + ':' + (type === 'move')
       check(!occupied.has(key))
       occupied.add(key)
@@ -111,11 +115,20 @@ export function loadSave(save) {
         check(
           typeof landing === 'boolean' && integer(amount, 1000000, 1) && integer(to, cells.length - 1),
         )
-        check(
-          landing
-            ? from !== to && map.land[from].coast && map.land[to].coast
-            : map.land[from].links.includes(to),
-        )
+        check(Array.isArray(route) && route.length <= map.water.length)
+        if (landing) {
+          check(
+            from !== to &&
+              map.land[from].waters.includes(route[0]) &&
+              map.land[to].waters.includes(route.at(-1)),
+          )
+          check(new Set(route).size === route.length && due - day <= crossingDays(route))
+          for (const [i, tile] of route.entries())
+            check(
+              integer(tile, map.water.length - 1) &&
+                (!i || map.water[route[i - 1]].links.includes(tile)),
+            )
+        } else check(!route.length && map.land[from].links.includes(to) && due - day <= 3)
         return {
           actor,
           type,
@@ -124,6 +137,7 @@ export function loadSave(save) {
           amount,
           due,
           landing,
+          route: [...route],
           units: readUnits(units, amount, countries[actor]),
         }
       }

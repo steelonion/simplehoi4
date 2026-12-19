@@ -10,8 +10,6 @@ const types = {
   html: 'text/html; charset=utf-8',
   js: 'text/javascript; charset=utf-8',
   css: 'text/css',
-  png: 'image/png',
-  svg: 'image/svg+xml',
 }
 export async function makeServer(dir = root + 'data', initial = process.env.ADMIN_PASSWORD) {
   const users = await accounts(dir, initial)
@@ -33,10 +31,9 @@ export async function makeServer(dir = root + 'data', initial = process.env.ADMI
     try {
       const path = req.url.split('?')[0]
       if (req.method === 'GET') {
+        if (path === '/favicon.ico') return res.writeHead(204).end()
         const file = path === '/' ? '/index.html' : path
-        if (
-          !/^\/(?:[a-z]+\.(?:js|html|css|png|svg)|engine\/(?:map|game|forces|theater)\.js)$/.test(file)
-        )
+        if (!/^\/(?:[a-z]+\.(?:js|html|css)|engine\/(?:map|game|forces|theater)\.js)$/.test(file))
           return json({}, 404)
         const body = await readFile(root + (file.startsWith('/engine/') ? '' : 'public') + file).catch(
           () => null,

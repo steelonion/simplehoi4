@@ -137,7 +137,7 @@ time {
   position: relative;
   isolation: isolate;
   overflow: auto;
-  background: #10181b url(front.png) center center/cover;
+  background: #121f20;
 }
 #login:before {
   content: '';
@@ -157,12 +157,6 @@ time {
 .brand {
   text-align: center;
   margin-bottom: clamp(31px, 5.8vh, 66px);
-}
-.brand img {
-  width: 42%;
-  display: block;
-  margin: auto;
-  filter: drop-shadow(0 2px 6px #05060199);
 }
 h1 {
   font-size: clamp(56px, 4.8vw, 76px);
@@ -327,9 +321,6 @@ header {
   letter-spacing: 3px;
   color: #f3dca7;
   white-space: nowrap;
-}
-.logo img {
-  width: 70px;
 }
 #nation {
   font: bold 18px var(--serif);
@@ -558,8 +549,9 @@ aside {
   gap: 5px;
   padding: 20px 22px;
   background:
-    linear-gradient(10deg, #101917 4%, #10191796 48%, #08151208 86%),
-    url(front.png) 66% 45%/145% auto;
+    linear-gradient(90deg, #0e181af5, #101e20c9 55%, #16262844),
+    var(--texture, repeating-linear-gradient(135deg, #0002 0 5px, transparent 5px 13px)),
+    var(--tint, #366678);
   border-bottom: 1px solid var(--border);
   text-shadow: 0 1px 5px #000;
 }
@@ -821,9 +813,6 @@ dialog p:last-child {
   .logo {
     font-size: 19px;
   }
-  .logo img {
-    width: 53px;
-  }
   #resources {
     gap: 1.8vw;
   }
@@ -1036,9 +1025,6 @@ dialog p:last-child {
   }
 }
 @media (max-width: 600px) {
-  #login {
-    background-position: 64% center;
-  }
   #login:before {
     background: linear-gradient(#07151c77, #07151bc9 46%, #07151bf0);
   }
@@ -1078,9 +1064,6 @@ dialog p:last-child {
   }
   .brand {
     margin-bottom: 23px;
-  }
-  .brand img {
-    width: 30%;
   }
   h1 {
     font-size: 44px;
@@ -1169,8 +1152,7 @@ dialog:has(#command) section {
 #command .row {
   min-height: 41px;
 }
-.brief,
-#preview {
+.brief {
   padding: 12px 14px;
   background: #d0ac6310;
   border: 1px solid var(--border);
@@ -1180,10 +1162,6 @@ dialog:has(#command) section {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-}
-#preview {
-  margin-top: 10px;
-  line-height: 1.9;
 }
 .line {
   display: grid;
@@ -1238,7 +1216,6 @@ dialog:has(#command) section {
 .stepper input::-webkit-inner-spin-button {
   appearance: none;
 }
-.designer,
 .branches,
 .presets {
   display: grid;
@@ -1337,10 +1314,6 @@ dialog:has(#command) section {
     padding: 2px;
     font-size: 12px;
   }
-  .designer {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
   .branches button {
     padding: 8px;
     font-size: 12px;
@@ -1366,5 +1339,420 @@ dialog:has(#command) section {
   }
   #room .online {
     margin-right: 0;
+  }
+}
+
+/* Abstract campaign colors, printed with repeating geometric patterns. */
+.insignia {
+  display: inline-block;
+  width: 38px;
+  height: 25px;
+  transform: skew(-25deg);
+  background: linear-gradient(
+    90deg,
+    #cf7451 0 24%,
+    transparent 24% 38%,
+    #e8c588 38% 62%,
+    transparent 62% 76%,
+    #a9bc91 76%
+  );
+}
+.brand .insignia {
+  width: 60px;
+  height: 34px;
+  margin: 0 auto 13px;
+}
+.logo .insignia {
+  margin: 0 7px;
+}
+#login:before {
+  background:
+    repeating-linear-gradient(0deg, #dce0bd09 0 1px, transparent 1px 60px),
+    repeating-linear-gradient(90deg, #dce0bd09 0 1px, transparent 1px 60px);
+}
+.print {
+  position: absolute;
+  inset: 0 0 0 42%;
+  isolation: isolate;
+  z-index: -1;
+  overflow: hidden;
+  clip-path: polygon(19% 0, 100% 0, 100% 100%, 0 100%, 0 67%, 19% 67%);
+  background: #345754;
+}
+.print:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(135deg, #13282860 0 3px, transparent 3px 12px);
+  clip-path: polygon(0 0, 75% 0, 0 74%);
+}
+.print i {
+  position: absolute;
+  display: block;
+}
+.print i:nth-child(1) {
+  width: 69%;
+  aspect-ratio: 1;
+  top: 10%;
+  right: 6%;
+  border-radius: 100%;
+  background: linear-gradient(155deg, #deb574 0 51%, #d39858 51% 59%, #c4714e 59%);
+}
+.print i:nth-child(2) {
+  inset: 0;
+  background: #c15e42;
+  clip-path: polygon(0 81%, 100% 13%, 100% 100%, 0 100%);
+}
+.print i:nth-child(3) {
+  inset: 0;
+  background: repeating-linear-gradient(102deg, #e9c88c55 0 2px, transparent 2px 11px);
+  clip-path: polygon(0 81%, 100% 13%, 100% 44%, 0 90%);
+}
+.print i:nth-child(4) {
+  inset: 0;
+  background: #192c2b;
+  clip-path: polygon(0 87%, 100% 53%, 100% 100%, 0 100%);
+}
+.print:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(#fbe5bc2b 0 1px, transparent 1px 60px),
+    repeating-linear-gradient(90deg, #fbe5bc2b 0 1px, transparent 1px 60px);
+  opacity: 0.7;
+}
+.terrain-0 {
+  --texture: radial-gradient(#162a2590 1.5px, transparent 1.7px);
+  background-size:
+    auto,
+    10px 10px,
+    auto;
+}
+.terrain-1 {
+  --texture: repeating-linear-gradient(120deg, #0b222580 0 2px, transparent 2px 8px);
+}
+.terrain-2 {
+  --texture:
+    repeating-linear-gradient(45deg, #16272150 0 2px, transparent 2px 12px),
+    repeating-linear-gradient(-45deg, #16272150 0 2px, transparent 2px 12px);
+}
+.terrain-3 {
+  --texture: repeating-linear-gradient(165deg, #16272180 0 2px, transparent 2px 11px);
+}
+.marine {
+  --texture: repeating-linear-gradient(0deg, #9cc9da45 0 2px, transparent 2px 9px);
+}
+.marineOrders .row {
+  padding: 4px 0;
+}
+#mini {
+  position: absolute;
+  z-index: 1;
+  width: clamp(125px, 14vw, 205px);
+  height: auto;
+  left: 18px;
+  bottom: 20px;
+  border: 2px solid #bda16d;
+  outline: 4px solid #14211e;
+  box-shadow: 0 3px 15px #0008;
+  cursor: crosshair;
+}
+#atlas:after {
+  box-shadow: inset 0 0 36px #07141833;
+}
+dialog:has(#command .division) {
+  width: min(960px, 96vw);
+  max-height: 94dvh;
+}
+dialog:has(.division) .bar button {
+  min-height: 44px;
+  flex-direction: row;
+  gap: 10px;
+}
+dialog:has(.division) .title {
+  padding: 7px 12px 7px 22px;
+}
+#command:has(.division) fieldset {
+  padding: 14px 20px 16px;
+}
+.sheet {
+  display: grid;
+  grid-template-columns: 1.62fr 1fr;
+  gap: 20px;
+}
+.sheet > section {
+  padding: 0;
+  min-width: 0;
+}
+#patterns,
+.commit,
+.data h3,
+.matrixHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#patterns {
+  margin-bottom: 14px;
+}
+#patterns button {
+  min-height: 35px;
+  flex: 1;
+}
+#patterns button:last-child {
+  flex: 0 0 auto;
+}
+.matrixHead {
+  font-size: 13px;
+  color: var(--gold);
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+}
+.matrixHead span:first-child {
+  width: 17%;
+  text-align: center;
+}
+#matrix {
+  display: grid;
+  grid-template-columns: 1.22fr repeat(5, 1fr);
+  gap: 5px;
+}
+#matrix button {
+  position: relative;
+  flex-direction: column;
+  gap: 3px;
+  min-height: clamp(48px, 7vh, 72px);
+  font-size: 12px;
+  background: #111d1c;
+  padding: 4px;
+}
+#matrix button:nth-child(6n + 1) {
+  margin-right: 10px;
+  background: #293939;
+}
+#matrix button:nth-child(6n + 1):after {
+  content: '';
+  position: absolute;
+  right: -9px;
+  top: -3px;
+  height: calc(100% + 6px);
+  width: 1px;
+  background: var(--border);
+}
+#matrix .empty {
+  border-style: dashed;
+  color: #8d9988;
+}
+#matrix .empty svg {
+  color: #93a89975;
+}
+#matrix .chosen {
+  border: 1px solid #ffce78;
+  box-shadow: 0 0 0 1px #f8d089 inset;
+  background: #e9be6021 !important;
+}
+#matrix button:hover,
+#matrix button:focus-visible {
+  border-color: var(--gold);
+}
+.mark {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 22px;
+  flex-shrink: 0;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: bold;
+  color: #121c1b;
+  border: 1px solid #fff4;
+  background: repeating-linear-gradient(135deg, #fff2 0 2px, transparent 2px 6px), var(--tone, #b8c997);
+}
+.A,
+.G {
+  --tone: #e49171;
+}
+.T,
+.R {
+  --tone: #a2c9dd;
+}
+.M,
+.E {
+  --tone: #ebc680;
+}
+.C,
+.L {
+  --tone: #73c2b7;
+}
+.H {
+  --tone: #eaaab5;
+}
+#palette {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 12px;
+}
+#palette button {
+  min-height: 49px;
+  padding: 5px 8px;
+  font-size: 13px;
+  text-align: left;
+  justify-content: start;
+  gap: 7px;
+}
+#palette button:last-child {
+  justify-content: center;
+}
+#palette small {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0;
+}
+.data {
+  border-left: 1px solid var(--border);
+  padding-left: 20px !important;
+}
+.data h3 {
+  justify-content: space-between;
+}
+#comparison > div,
+#bill > div {
+  display: grid;
+  grid-template-columns: 1fr 0.8fr 0.65fr;
+  padding: 4px 8px;
+  align-items: center;
+  font-size: 13px;
+  min-height: 28px;
+}
+#comparison > div:nth-child(odd),
+#bill > div:nth-child(odd) {
+  background: #040e0e45;
+}
+.data b,
+.data em,
+.data small {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.data em {
+  color: #a6ceb3;
+}
+.data .loss,
+.loss small {
+  color: #ee9a78;
+}
+.data details {
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.data summary {
+  cursor: pointer;
+  color: var(--gold);
+}
+.commit {
+  position: sticky;
+  bottom: -1px;
+  z-index: 2;
+  background: #14211f;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  margin-top: 15px;
+  justify-content: space-between;
+}
+.commit button {
+  width: 32%;
+  flex-shrink: 0;
+}
+@media (max-width: 880px) {
+  #loginForm {
+    margin-left: 6vw;
+  }
+  .print {
+    left: 52%;
+  }
+  #patterns {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+  }
+  .sheet {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .data {
+    border: 0;
+    padding-left: 0 !important;
+  }
+  .commit {
+    padding: 8px 0;
+  }
+  #matrix button {
+    min-height: 50px;
+  }
+}
+@media (max-width: 650px) {
+  .print {
+    left: 0;
+    opacity: 0.22;
+    clip-path: none;
+  }
+  #loginForm {
+    margin: auto;
+  }
+  #command:has(.division) fieldset {
+    padding: 10px;
+  }
+  #matrix button {
+    font-size: 10px;
+    min-height: 48px;
+    padding: 2px;
+  }
+  #matrix {
+    gap: 3px;
+  }
+  #matrix button:nth-child(6n + 1) {
+    margin-right: 5px;
+  }
+  #matrix button:nth-child(6n + 1):after {
+    right: -5px;
+  }
+  #palette button {
+    flex-direction: column;
+    align-items: start;
+    font-size: 12px;
+    gap: 3px;
+  }
+  #palette .mark {
+    display: none;
+  }
+  #patterns button {
+    font-size: 12px;
+    padding: 3px;
+  }
+  .commit small {
+    font-size: 11px;
+  }
+  dialog:has(.division) .bar button {
+    gap: 3px;
+  }
+  .bar button svg {
+    width: 13px;
+  }
+  #mini {
+    width: 78px;
+    bottom: 10px;
+    left: 10px;
+  }
+  #notice {
+    max-width: 49%;
+    font-size: 10px;
+    padding: 5px;
+  }
+  #notice button {
+    padding: 0 9px;
   }
 }

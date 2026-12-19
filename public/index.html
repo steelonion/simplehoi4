@@ -4,15 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>村口雄心</title>
-    <link rel="icon" href="/emblem.svg" />
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
     <section id="login" hidden>
       <button data-act="help" class="manual flat"><i data-icon="book"></i> 作战手册</button>
+      <div class="print" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <form id="loginForm">
         <div class="brand">
-          <img src="emblem.svg" alt="" />
+          <span class="insignia" aria-hidden="true"></span>
           <h1>村口雄心</h1>
           <div class="latin">CUNKOU XIONGXIN</div>
         </div>
@@ -49,12 +49,12 @@
       <footer>
         <span><b class="online"></b> 服务器在线</span>
         <div></div>
-        V 2.0.0
+        V 3.0.0
       </footer>
     </section>
     <section id="game" hidden>
       <header>
-        <div class="logo"><img src="emblem.svg" alt="" />村口雄心</div>
+        <div class="logo"><span class="insignia" aria-hidden="true"></span>村口雄心</div>
         <button id="nation" data-act="focus" class="flat"></button>
         <div id="resources"></div>
         <div id="clock"></div>
@@ -64,7 +64,7 @@
       </header>
       <main>
         <section id="atlas">
-          <canvas id="map"></canvas>
+          <canvas id="map"></canvas><canvas id="mini" aria-label="小地图" title="点击快速定位"></canvas>
           <nav id="layers" class="plate">
             <button class="active" data-layer="0"><i data-icon="map"></i>政区</button>
             <button data-layer="1"><i data-icon="mountain"></i>地形</button>
