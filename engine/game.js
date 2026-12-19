@@ -3,7 +3,8 @@ import { initialForces, linesAllowed, produce, tech, resizeIndustry } from './fo
 import { hasPort, resolveTheaters } from './theater.js'
 import { war, diplomacy } from './diplomacy.js'
 import { deploy, mobilize, military, population, supplyIncome } from './mobilization.js'
-import { combat, march } from './combat.js'
+import { finish } from './reports.js'
+import { combat, march, frontline, cancelOrders } from './combat.js'
 import { check, integer, log } from './rules.js'
 export { check, RuleError } from './rules.js'
 export const costs = {
@@ -34,6 +35,7 @@ export function newGame(seed, count) {
     next: 10,
     divisions: [],
     battles: [],
+    reports: [],
     relations: {},
   }
   for (const [id, p] of players.entries()) {
@@ -114,9 +116,14 @@ export function command({ state: s, map }, id, o) {
     case 'army':
     case 'rename':
       return military(s, map, id, o)
+    case 'frontline':
+      frontline(s, map, id, o)
+      cancelOrders(s)
+      return
     case 'move':
     case 'stop':
       march(s, map, id, o)
+      cancelOrders(s)
       return
     case 'production':
       check(
@@ -146,7 +153,7 @@ export function command({ state: s, map }, id, o) {
         '目标国家未交战',
       )
       check(
-        p.stock.fighter > 0 && p.supply >= 8 && (o.mode !== 'bomb' || p.stock.bomber > 0),
+        p.stock.fighter >= 1 && p.supply >= 8 && (o.mode !== 'bomb' || p.stock.bomber >= 1),
         '飞机或补给不足',
       )
       p.air = { target: to, mode: o.mode }
@@ -158,7 +165,7 @@ export function command({ state: s, map }, id, o) {
         return
       }
       check(integer(o.zone, 0, map.water.length - 1) && hasPort(s, map, id), '需要沿海省份与有效海区')
-      check(p.stock.escort > 0 && p.supply >= 10, '需要护航舰和 10 补给')
+      check(p.stock.escort >= 1 && p.supply >= 10, '需要护航舰和 10 补给')
       p.fleet = o.zone
       p.supply -= 10
       return
@@ -206,12 +213,12 @@ export function advance({ state: s, map }) {
     s.day++
     midnight(s, map)
   }
-  const action =
-    s.battles.length || s.divisions.some((u) => u.path.length && u.eta <= s.day * 24 + s.hour)
+  const action = s.battles.length || s.divisions.some((u) => u.path.length)
   if (action) combat(s, map)
   if (!action && s.hour) return
   const rank = normalize(s, map).sort((a, b) => b.land - a.land || b.army - a.army)
   if (rank[0].land >= Math.ceil(s.cells.length * 0.6) || s.day >= 365) {
+    for (const b of [...s.battles]) finish(s, b, '战役结束')
     s.winner = rank[0].id
     log(s, nations[s.winner] + '赢得战役')
   }

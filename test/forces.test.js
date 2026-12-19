@@ -37,8 +37,8 @@ test('工厂不能超配，产能保留余数，前置科技和研究槽生效',
   send(g, { type: 'research', project: 'tools' })
   assert.throws(() => send(g, { type: 'research', project: 'drill' }))
   tick(g, 1)
-  assert.equal(p.progress.gun, 4)
-  assert.equal(p.stock.gun, 9)
+  assert.equal(p.progress.gun, 0)
+  assert.equal(p.stock.gun, 9.8)
   tick(g, 5)
   assert.equal(p.stock.gun, 14)
   assert.equal(p.progress.gun, 0)
@@ -335,7 +335,7 @@ test('两个方向的进攻增加战宽，失去退路的守军覆灭，和平�
   const foe = s.divisions.find((u) => u.owner === 1)
   foe.at = r.id
   send(g, { type: 'move', to: r.id, ids: attackers.map((u) => u.id) })
-  for (const u of attackers) u.eta = 24 * s.day + 1
+  for (const u of attackers) u.remaining = 5
   advance(g)
   const info = battleInfo(s, g.map, s.battles[0])
   assert.equal(info.directions, 2)

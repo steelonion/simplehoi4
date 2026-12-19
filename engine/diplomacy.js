@@ -1,3 +1,4 @@
+import { finish } from './reports.js'
 import { nations } from './map.js'
 import { check, integer, log, titleOk, halt } from './rules.js'
 export const pair = (a, b) => (a < b ? a + '-' + b : b + '-' + a)
@@ -71,7 +72,8 @@ function settle(s, map, a, b) {
       if (u.path.some((i) => s.cells[i].owner !== u.owner && !war(s, u.owner, s.cells[i].owner))) halt(u)
     }
   s.divisions = s.divisions.filter((u) => s.cells[u.at].owner === u.owner)
-  s.battles = s.battles.filter((v) => war(s, v.actor, s.cells[v.to].owner))
+  for (const v of [...s.battles])
+    if (v.defender !== s.cells[v.to].owner || !war(s, v.actor, v.defender)) finish(s, v, '停战')
   log(s, nations[a] + '与' + nations[b] + '停战 · 割让 ' + o.claims.length + ' 省，赔款 ' + n + ' 补给')
 }
 export function transfer(s, i, id) {
@@ -208,6 +210,6 @@ export function surrender(s, map, id, enemy) {
     if (v.invite === id) v.invite = null
     if (war(s, id, j)) relation(s, id, j).war = null
   }
-  s.battles = s.battles.filter((b) => b.actor !== id && war(s, b.actor, s.cells[b.to].owner))
+  for (const b of [...s.battles]) if (b.actor === id || b.defender === id) finish(s, b, '投降')
   log(s, nations[id] + '丢失关键胜利点，向' + nations[enemy] + '投降')
 }

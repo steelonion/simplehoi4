@@ -36,7 +36,7 @@ export async function makeServer(dir = root + 'data', initial = process.env.ADMI
         if (path === '/favicon.ico') return res.writeHead(204).end()
         const file = path === '/' ? '/index.html' : path
         if (
-          !/^\/(?:[a-z]+\.(?:js|html|css)|engine\/(?:map|game|forces|theater|rules|mobilization|combat|diplomacy)\.js)$/.test(
+          !/^\/(?:[a-z]+\.(?:js|html|css)|engine\/(?:map|game|forces|theater|rules|mobilization|combat|diplomacy|reports)\.js)$/.test(
             file,
           )
         )

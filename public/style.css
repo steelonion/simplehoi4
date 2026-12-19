@@ -1834,3 +1834,91 @@ dialog:has(#command[data-tab='logistics']) {
     padding-inline: 11px;
   }
 }
+
+.frontOrders {
+  padding: 9px 10px 2px;
+  border: 1px solid #81d9be70;
+  background: #5ed7ad0c;
+  margin: 6px 0;
+}
+.frontOrders b {
+  font-size: 13px;
+  color: #90e8cd;
+}
+#drawer .frontOrders button {
+  padding-inline: 7px;
+}
+dialog:has(#journal) {
+  width: min(840px, 94vw);
+}
+dialog:has(#journal) > section {
+  padding: 0;
+}
+#journal nav button {
+  min-height: 42px;
+}
+#journal .archive,
+#journal .events {
+  padding: 16px 20px 20px;
+}
+.afterAction {
+  margin-top: 14px;
+  background: #101b1a;
+  border: 1px solid var(--border);
+}
+.afterAction header,
+.afterAction th,
+.afterAction td {
+  padding: 8px 12px;
+}
+.afterAction header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: #283831;
+}
+.afterAction strong {
+  font-size: 16px;
+}
+.afterAction header b {
+  color: var(--gold);
+  font-size: 13px;
+}
+.afterAction time {
+  margin-left: auto;
+  color: #d0d2bc;
+  font-size: 13px;
+}
+.afterAction table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  font-size: 13px;
+  table-layout: fixed;
+}
+.afterAction th,
+.afterAction td {
+  border-top: 1px solid #eadbb51c;
+  font-variant-numeric: tabular-nums;
+}
+.afterAction thead th {
+  color: var(--muted);
+  font-weight: 400;
+}
+.afterAction th:first-child {
+  width: 26%;
+}
+.afterAction th:nth-child(2) {
+  width: 16%;
+}
+.afterAction .flag {
+  width: 24px;
+  height: 16px;
+  margin-right: 6px;
+}
+.afterAction .ourSide th {
+  color: var(--gold);
+}
+#journal .more {
+  margin: 12px auto 0;
+}

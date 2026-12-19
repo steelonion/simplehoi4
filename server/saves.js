@@ -1,16 +1,18 @@
+import { outcomes } from '../engine/reports.js'
 import { costs, stats } from '../engine/game.js'
 import { generate } from '../engine/map.js'
 import { validTemplate, tech, linesAllowed, products, gearKeys } from '../engine/forces.js'
 import { hasPort } from '../engine/theater.js'
 import { pair, war } from '../engine/diplomacy.js'
 import { check, integer, titleOk } from '../engine/rules.js'
-export const SAVE_VERSION = 5
+export const SAVE_VERSION = 6
 const num = (v, n = 1e9) => integer(v, 0, n)
 const list = (v, n) => Array.isArray(v) && v.length <= n
 const fraction = (v, max = 100) => Number.isFinite(v) && v >= 0 && v <= max
 const named = (v) => typeof v === 'string' && /^[\p{L}\p{N} ·_-]{1,40}$/u.test(v)
+const equipment = (n, max = 1e9) => fraction(n, max) && Number.isSafeInteger(n * 10)
 function kit(u) {
-  check(num(u.men, 30000) && gearKeys.every((k) => fraction(u.gear[k], 100)))
+  check(num(u.men, 30000) && gearKeys.every((k) => equipment(u.gear[k], 100)))
 }
 export function loadSave(save) {
   check(save?.version === SAVE_VERSION, '存档版本与当前游戏不符')
@@ -79,16 +81,17 @@ export function loadSave(save) {
     check(linesAllowed(p, p.lines, a.industry, coast))
     for (const k of Object.keys(products))
       check(
-        (gearKeys.includes(k) ? fraction(p.stock[k], 1e9) : num(p.stock[k])) &&
-          fraction(p.progress[k], products[k].cost - 0.01),
+        equipment(p.stock[k]) &&
+          fraction(p.progress[k], products[k].cost / 10) &&
+          p.progress[k] < products[k].cost / 10,
       )
     check(
       p.air === null ||
         (province(p.air.target) &&
           ['bomb', 'support'].includes(p.air.mode) &&
-          p.stock.fighter + p.stock.bomber > 0),
+          (p.stock.fighter >= 1 || p.stock.bomber >= 1)),
     )
-    check(p.fleet === null || (coast && water(p.fleet) && p.stock.escort > 0))
+    check(p.fleet === null || (coast && water(p.fleet) && p.stock.escort >= 1))
     check(list(p.templates, 24) && p.templates.length && list(p.armies, 20) && list(p.queue, 10))
     const ids = new Set()
     for (const t of p.templates) {
@@ -104,6 +107,11 @@ export function loadSave(save) {
     }
     for (const army of p.armies) {
       unique(army.id)
+      check(
+        list(army.line, 64) &&
+          new Set(army.line).size === army.line.length &&
+          army.line.every((i, j) => province(i) && (!j || map.land[army.line[j - 1]].links.includes(i))),
+      )
       check(titleOk(army.name))
     }
     for (const q of p.queue) {
@@ -137,7 +145,8 @@ export function loadSave(save) {
         cells[u.at].owner === u.owner &&
         named(u.name) &&
         fraction(u.org) &&
-        num(u.eta, 20000),
+        num(u.remaining, 100000) &&
+        typeof u.supplied === 'boolean',
     )
     const p = players[u.owner]
     check(
@@ -147,6 +156,12 @@ export function loadSave(save) {
     check(
       list(u.path, 256) && list(u.sea, map.water.length) && u.path.every(province) && u.sea.every(water),
     )
+    check(
+      typeof u.deployment === 'boolean' &&
+        (!u.deployment ||
+          (!u.sea.length && p.armies.some((a) => a.id === u.army && a.line.includes(u.path.at(-1))))),
+    )
+    if (!u.path.length) check(!u.remaining && !u.supplied)
     if (u.sea.length) {
       check(
         u.path.length === 1 &&
@@ -191,16 +206,46 @@ export function loadSave(save) {
       )
     }
   }
-  check(list(battles, divisions.length + cells.length))
-  for (const b of battles)
+  function participants(b) {
+    check(
+      list(b.sides, 32) &&
+        b.sides.length >= 2 &&
+        new Set(b.sides.map((v) => v.id)).size === b.sides.length,
+    )
+    for (const v of b.sides) {
+      check(player(v.id) && num(v.men))
+      for (const bag of [v.lost, v.loot])
+        check(
+          bag &&
+            typeof bag === 'object' &&
+            !Array.isArray(bag) &&
+            Object.entries(bag).every(([k, n]) => Object.hasOwn(products, k) && equipment(n)),
+        )
+    }
+    check(num(b.start, day * 24 + hour))
+  }
+  check(list(battles, cells.length) && new Set(battles.map((b) => b.to)).size === battles.length)
+  for (const b of battles) {
+    participants(b)
     check(
       province(b.to) &&
-        player(b.actor) &&
-        war(s, b.actor, cells[b.to].owner) &&
-        num(b.start, day * 24 + hour) &&
-        num(b.atkLost) &&
-        num(b.defLost),
+        b.sides.length === 2 &&
+        b.actor === b.sides[0].id &&
+        b.defender === b.sides[1].id &&
+        b.defender === cells[b.to].owner &&
+        war(s, b.actor, b.defender),
     )
+  }
+  check(Array.isArray(s.reports))
+  for (const r of s.reports) {
+    participants(r)
+    check(
+      outcomes.includes(r.result) &&
+        integer(r.end, r.start, day * 24 + hour) &&
+        (r.result === '海战' ? water(r.to) : province(r.to)) &&
+        (r.effect === undefined || ['工厂 −1', '组织度下降'].includes(r.effect)),
+    )
+  }
   check(list(orders, cells.length) && new Set(orders.map((o) => o.from)).size === orders.length)
   for (const o of orders)
     check(

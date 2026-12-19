@@ -4,6 +4,12 @@ import { check, command, newGame, advance, RuleError } from '../engine/game.js'
 import { decide } from '../controllers/strategist.js'
 import { loadSave, SAVE_VERSION } from './saves.js'
 
+// Completed reports are paged separately. Never resend the archive on each hourly tick.
+function liveState(s) {
+  const { reports, ...state } = s
+  return state
+}
+
 // Terrain and sea links never change. Reuse one detached, read-only copy per room.
 function freezeMap(node) {
   if (node && typeof node === 'object') {
@@ -21,7 +27,7 @@ export function stepRoom(room) {
   for (const [id, name] of seats.entries())
     if (!name && game.state.hour === 0 && !game.state.players[id].defeated) {
       room.observationMap ??= freezeMap(structuredClone(game.map))
-      snapshot ??= { map: room.observationMap, state: structuredClone(game.state) }
+      snapshot ??= { map: room.observationMap, state: structuredClone(liveState(game.state)) }
       for (const order of decide(snapshot, id)) {
         // A prior fleet deployment may have changed control after observation.
         // Reject stale orders exactly as we do for remote clients.
@@ -56,7 +62,8 @@ export function createRooms() {
     const { code, host, seats, speed, revision, game } = room
     const seat = seats.indexOf(user)
     check(seat >= 0, '你未加入该房间')
-    return { code, host, seats, speed, revision, seat, state: game.state }
+    if (room.current?.revision !== revision) room.current = { revision, state: liveState(game.state) }
+    return { code, host, seats, speed, revision, seat, state: room.current.state }
   }
   function handle(action, user, data) {
     if (action === 'create') return create(user, data)
@@ -108,6 +115,18 @@ export function createRooms() {
         }
         room.revision++
         return {}
+      case 'reports': {
+        const archive = game.state.reports
+        const start = data.before ?? archive.length
+        check(Number.isSafeInteger(start) && start >= 0 && start <= archive.length, '无效战报页')
+        const items = []
+        let i = start
+        while (i > 0 && items.length < 20) {
+          const r = archive[--i]
+          if (r.sides.some((v) => v.id === actor)) items.push(r)
+        }
+        return { items, before: i }
+      }
       case 'save':
         return { version: SAVE_VERSION, seat: actor, state: game.state }
       default:

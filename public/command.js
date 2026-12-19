@@ -38,11 +38,11 @@ function production({ p, s, id, map }) {
      .map(([key, item]) => {
        const blocked = (item.requires && !p.tech.includes(item.requires)) || (item.naval && !coast)
        return `<div class="line"><span>${item.name}${blocked ? '<small>' + (item.naval ? '需要海岸' : '需要装甲车辆') + '</small>' : ''}</span>
-      <strong data-stock="${key}">${Number(p.stock[key].toFixed(2))}</strong><small data-progress="${key}">${p.progress[key]} / ${item.cost}</small>
+      <strong data-stock="${key}">${Number(p.stock[key].toFixed(2))}</strong><small data-progress="${key}">${p.progress[key]} / ${item.cost / 10}</small>
       ${counter(key, item.name, p.lines[key], 0, industry, blocked)}</div>`
      })
      .join('')}
-   <p>产能达到成本后自动入库，剩余进度保留。沿海阵营可将工厂分配给造船线。</p>
+   <p>进度按 0.1 单位计算，剩余产能保留。海空任务按完整架、艘出动。沿海阵营可将工厂分配给造船线。</p>
    <button class="primary">应用生产计划</button></form>`
 }
 function research({ p, s }) {
@@ -73,15 +73,15 @@ function research({ p, s }) {
 function air({ p, s, id, map, selected, water }) {
   const target = map.land[selected]
   const busy = p.air,
-    block = !p.stock.fighter || p.supply < 8
+    block = p.stock.fighter < 1 || p.supply < 8
   return `<div class="brief"><span>战斗机　<b>${p.stock.fighter}</b></span><span>轰炸机　<b>${p.stock.bomber}</b></span></div>
    ${row('当前任务', busy ? map.land[busy.target].name + ' · ' + (busy.mode === 'bomb' ? '战略轰炸' : '地面支援') : '待命')}
    ${row('目标省份', target.name + ' · ' + nations[s.cells[selected].owner])}
    ${row('制空权', controlName(s, selected, false))}
    ${s.players.map((v, i) => (v.air?.target === selected ? row(nations[i], presence(s, i, selected, false) + ' 制空战力') : '')).join('')}
    <p>在地图上选择目标省份再指派任务。航空队整体出动，消耗 8 补给。每两天结算一次空战，制空战力必须领先才能发挥效果。</p>
-   <button data-air="support" class="wide" ${lock(block)}>地面支援 · 进攻或防御 +${Math.min(p.tech.includes('dive') ? 50 : 30, p.stock.bomber * 10)}%</button>
-   <button data-air="bomb" class="wide" ${lock(block || !p.stock.bomber || s.cells[selected].owner === id)}>战略轰炸 · 每 3 天破坏敌方工厂或削减驻军组织度</button>
+   <button data-air="support" class="wide" ${lock(block)}>地面支援 · 进攻或防御 +${Math.min(p.tech.includes('dive') ? 50 : 30, Math.floor(p.stock.bomber) * 10)}%</button>
+   <button data-air="bomb" class="wide" ${lock(block || p.stock.bomber < 1 || s.cells[selected].owner === id)}>战略轰炸 · 每 3 天破坏敌方工厂或削减驻军组织度</button>
    ${busy ? '<button data-air="recall" class="wide">召回航空队</button>' : ''}`
 }
 export function navalReport(s, map, zone) {
@@ -112,14 +112,14 @@ function fleet({ p, s, id, map, selected, water }) {
         ? '先控制与敌方海岸接壤的海格'
         : !s.divisions.some((u) => u.at === selected)
           ? '请先选择沿海驻军'
-          : !p.stock.transport
+          : p.stock.transport < 1
             ? '运输船不足'
             : ''
   return `<div class="brief"><span>护航舰　<b>${p.stock.escort}</b></span><span>运输船　<b>${p.stock.transport}</b></span></div>
   ${row('巡逻位置', map.water[p.fleet]?.name || '待命')}
   ${zone === undefined ? '' : '<h3>' + map.water[zone].name + '</h3>' + navalReport(s, map, zone)}
   <button class="wide" data-pick>在地图选择海格</button>
-  ${zone !== undefined && p.fleet !== zone ? '<button class="wide" data-zone="' + zone + '" ' + lock(!port || !p.stock.escort || p.supply < 10) + '>派遣舰队 · 10 补给</button>' : ''}
+  ${zone !== undefined && p.fleet !== zone ? '<button class="wide" data-zone="' + zone + '" ' + lock(!port || p.stock.escort < 1 || p.supply < 10) + '>派遣舰队 · 10 补给</button>' : ''}
   ${p.fleet !== null ? '<button class="wide" data-zone="-1">召回舰队</button>' : ''}
   <h3>跨海行动 · ${r.name}</h3><p>控制敌方海岸外的海格，再选择己方沿海省份登陆。基础航程 4 天，之后每增加 6 个海格多航行 1 天。每 2 个师消耗 1 艘运输船。</p>
   <button class="primary" data-land ${lock(reason)}>${reason || '在地图选择登陆点 · ' + targets.length + ' 处'}</button>`
@@ -177,7 +177,7 @@ export function openPanel(key, { room, map, selected, water, show, close, order,
       for (const k of Object.keys(products)) {
         form.querySelector('[data-stock="' + k + '"]').textContent = Number(p.stock[k].toFixed(2))
         form.querySelector('[data-progress="' + k + '"]').textContent =
-          p.progress[k] + ' / ' + products[k].cost
+          p.progress[k] + ' / ' + products[k].cost / 10
       }
       update()
     }

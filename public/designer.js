@@ -138,7 +138,7 @@ export function editDivision(root, room, map, selected, dispatch) {
       `<div><span>训练周期</span><b>${trainingDays(p, next)} 天</b><small>库存</small></div>` +
       Object.entries({ people: next.people, supply: next.supply, ...next.needs })
         .map(([k, v]) => {
-          const have = k === 'people' ? pool : Math.floor(p.stock[k] ?? p[k])
+          const have = k === 'people' ? pool : (p.stock[k] ?? p[k])
           return `<div class="${have < v ? 'loss' : ''}"><span>${products[k]?.name || (k === 'people' ? '人力' : '补给')}</span><b>${v}</b><small>${have}</small></div>`
         })
         .join('')

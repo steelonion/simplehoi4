@@ -1,5 +1,5 @@
-import { battalions, companies, laws, design, gearKeys, templateError } from './forces.js'
-import { check, log, titleOk, integer, selectedUnits } from './rules.js'
+import { battalions, companies, laws, design, gearKeys, tenth, templateError } from './forces.js'
+import { check, halt, log, titleOk, integer, selectedUnits } from './rules.js'
 
 export const templateOf = (p, u) => p.templates.find((t) => t.id === u.template)
 export const spec = (s, u) => design(templateOf(s.players[u.owner], u).counts)
@@ -18,9 +18,9 @@ export function equipmentReport(s, id, conversion) {
     paused = 0
   function account(u, d, group) {
     for (const r of rows) {
-      const gap = d.needs[r.key] - u.gear[r.key]
-      if (gap > 0) r[group] += gap
-      else r.returns -= gap
+      const gap = tenth(d.needs[r.key] - u.gear[r.key])
+      if (gap > 0) r[group] = tenth(r[group] + gap)
+      else r.returns = tenth(r.returns - gap)
     }
   }
   for (const u of s.divisions) {
@@ -39,7 +39,7 @@ export function equipmentReport(s, id, conversion) {
     for (const u of q.recruits) account(u, d, 'training')
   }
   for (const r of rows) {
-    r.balance = Math.round((r.stock - r.field - r.training) * 1000) / 1000
+    r.balance = tenth(r.stock - r.field - r.training)
   }
   return { rows, underEquipped, training, paused }
 }
@@ -118,7 +118,9 @@ export function deploy(s, id, template, at, unit = null, label = '') {
     org: unit ? Math.min(100, unit.progress) : 100,
     path: [],
     sea: [],
-    eta: 0,
+    remaining: 0,
+    supplied: false,
+    deployment: false,
   }
   s.divisions.push(u)
   return u
@@ -207,7 +209,7 @@ export function military(s, map, id, o) {
       case 'cancel':
         for (const u of q.recruits) {
           p.supply += u.supply
-          for (const k of gearKeys) p.stock[k] += u.gear[k]
+          for (const k of gearKeys) p.stock[k] = tenth(p.stock[k] + u.gear[k])
         }
         p.queue.splice(p.queue.indexOf(q), 1)
         break
@@ -239,10 +241,13 @@ export function military(s, map, id, o) {
       if (army === undefined) {
         check(titleOk(o.name) && p.armies.length < 20, '集团军名称无效或已达上限')
         army = s.next++
-        p.armies.push({ id: army, name: o.name })
+        p.armies.push({ id: army, name: o.name, line: [] })
       }
       check(army === null || p.armies.some((a) => a.id === army), '集团军不存在')
-      for (const u of units) u.army = army
+      for (const u of units) {
+        if (u.army !== army && u.deployment) halt(u)
+        u.army = army
+      }
       pruneArmies(s, id)
     } else check(false, '未知军事指令')
   }
@@ -295,8 +300,8 @@ export function mobilize(s, map, id) {
     available -= change
     for (const k of gearKeys) {
       const n = Math.min(p.stock[k], d.needs[k] - u.gear[k], Math.ceil(d.needs[k] / 4))
-      u.gear[k] += n
-      p.stock[k] -= n
+      u.gear[k] = tenth(u.gear[k] + n)
+      p.stock[k] = tenth(p.stock[k] - n)
     }
     if (q) {
       const supply = trainingDraw(p.supply, u.supply, d.supply)

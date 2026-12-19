@@ -1,3 +1,4 @@
+import { manifest } from './briefs.js'
 import { kitDetails } from './logistics.js'
 import { symbolSVG, divisionSymbol, affiliation } from './symbols.js'
 import { laws, design, products } from '/engine/forces.js'
@@ -108,7 +109,7 @@ export function requirements(p, key, id) {
     '<small>' +
     Object.entries(d.needs)
       .filter(([, n]) => n)
-      .map(([k, n]) => products[k].name + ' ' + n + ' / 库存 ' + Math.floor(p.stock[k]))
+      .map(([k, n]) => products[k].name + ' ' + n + ' / 库存 ' + p.stock[k])
       .join('　') +
     '</small>'
   )
@@ -264,12 +265,14 @@ function battles(s, map, b, id) {
     { attack, defend, width, directions } = info
   const { offense, defense } = forecast(s, map, b, info)
   const trend = offense > defense * 1.1 ? '进攻占优' : defense > offense * 1.1 ? '防守占优' : '势均力敌'
-  const side = (team, name, lost) =>
+  const side = (team, name, losses) =>
     '<article><h3>' +
     name +
     '</h3>' +
     row('战宽 / 预备队', team.used + ' / ' + team.reserve.length + ' 师') +
-    row('人员损失', lost) +
+    row('人员损失', losses.men) +
+    row('装备损失', manifest(losses.lost)) +
+    row('缴获', manifest(losses.loot)) +
     team.line
       .map(
         (u) =>
@@ -284,8 +287,8 @@ function battles(s, map, b, id) {
     row('进攻方向 / 可用宽度', directions + ' / ' + width) +
     row('当前火力对比', offense.toFixed(1) + ' / ' + defense.toFixed(1)) +
     row('预计战况', trend) +
-    side(attack, '进攻 · ' + nations[b.actor], b.atkLost) +
-    side(defend, '防守 · ' + nations[s.cells[b.to].owner], b.defLost)
+    side(attack, '进攻 · ' + nations[b.actor], b.sides[0]) +
+    side(defend, '防守 · ' + nations[b.defender], b.sides[1])
   )
 }
 export function drawer({ room, map, view, ids, selected, water, country }) {
@@ -321,6 +324,10 @@ export function drawer({ room, map, view, ids, selected, water, country }) {
       '</select>' +
       button('convert', '转换编制') +
       '</div><div id="conversionHint"></div><div class="equipmentLabel">装备 · 实有 / 编制<button data-panel="logistics">全国库存与赤字</button></div>'
+    const army = p.armies.find((a) => units.every((u) => u.army === a.id))
+    if (army)
+      html += `<div class="frontOrders"><b>${army.name} · ${army.line.length ? '战线 ' + army.line.length + ' 格' : '未设战线'}</b>
+      <div class="wrap">${button('drawLine', army.line.length ? '重画战线' : '绘制战线', army.id)}${army.line.length ? button('deployLine', '重新布防', army.id) + button('clearLine', '清除战线', army.id) : ''}</div></div>`
     if (units.length === 1) html += button('rename', '修改番号')
     html += units
       .map((u) => {
@@ -342,6 +349,15 @@ export function drawer({ room, map, view, ids, selected, water, country }) {
           ' 人' +
           (u.path.length ? ' → ' + map.land[u.path.at(-1)].name : '') +
           '</small>' +
+          (u.path.length
+            ? u.remaining === 0
+              ? '<small>接敌中</small>'
+              : u.supplied
+                ? '<small>本段已补给 · 约 ' + Math.ceil(u.remaining / 5) + ' 小时抵达下一格</small>'
+                : p.supply < (u.sea.length ? 4 : 2)
+                  ? '<span class="short">补给不足 · 行军速度 20%</span>'
+                  : '<small>本段待领补给</small>'
+            : '') +
           progress('组织', u.org) +
           progress('强度', 100 * readiness(u, d)) +
           kitDetails(p, u, d) +

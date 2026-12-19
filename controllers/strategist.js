@@ -110,7 +110,7 @@ export function decide({ state: s, map }, id) {
   if (front.length) {
     const goal = front[(s.day + id) % front.length]
     const to = goal.links.find(hostile)
-    if (p.stock.fighter && p.supply > 40 && p.air?.target !== to)
+    if (p.stock.fighter >= 1 && p.supply > 40 && p.air?.target !== to)
       orders.push({ type: 'air', mode: 'support', to })
     for (const r of front) {
       const defenders = idle.filter((u) => u.at === r.id)
@@ -126,10 +126,14 @@ export function decide({ state: s, map }, id) {
       own.find((r) => r.coast && idle.some((u) => u.at === r.id)) || own.find((r) => r.coast)
     const shore = map.land.find((r) => r.coast && hostile(r.id))
     const targets = landingTargets(s, map, id, harbor.id)
-    if (!targets.length && shore && p.stock.escort && !units.some((u) => u.sea.length))
+    if (!targets.length && shore && p.stock.escort >= 1 && !units.some((u) => u.sea.length))
       orders.push({ type: 'fleet', zone: shore.waters[0] })
-    else if (targets.length && p.stock.transport)
-      send(idle.filter((u) => u.at === harbor.id).slice(0, p.stock.transport * 2), targets[0].id, true)
+    else if (targets.length && p.stock.transport >= 1)
+      send(
+        idle.filter((u) => u.at === harbor.id).slice(0, Math.floor(p.stock.transport) * 2),
+        targets[0].id,
+        true,
+      )
     const path = routes(s, map, id, harbor.id)
     send(idle.filter((u) => u.at !== harbor.id && path(u.at)).slice(0, 3), harbor.id)
   } else if (border.length) {

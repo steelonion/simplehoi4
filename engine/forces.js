@@ -163,6 +163,7 @@ export function templateError(counts) {
   return ''
 }
 export const validTemplate = (counts) => !templateError(counts)
+export const tenth = (n) => Math.round(n * 10) / 10
 export const gearKeys = ['rifle', 'gun', 'tank']
 // A change replaces the whole counts object, keeping cached designs valid.
 const cache = new WeakMap()
@@ -235,8 +236,8 @@ export const daily = (p) => ((p.tech.includes('tools') ? 5 : 4) * (100 - laws[p.
 export function produce(p) {
   for (const [key, { cost }] of Object.entries(products)) {
     const available = Math.round(100 * (p.progress[key] + p.lines[key] * daily(p)))
-    p.stock[key] += Math.floor(available / (cost * 100))
-    p.progress[key] = (available % (cost * 100)) / 100
+    p.stock[key] = tenth(p.stock[key] + Math.floor(available / (cost * 10)) / 10)
+    p.progress[key] = (available % (cost * 10)) / 100
   }
 }
 export function linesAllowed(p, lines, industry, coast) {

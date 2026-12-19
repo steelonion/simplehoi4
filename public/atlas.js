@@ -157,7 +157,7 @@ function relief(g, p, path, unit) {
   }
   g.restore()
 }
-export function createAtlas(el, onClick, onBox) {
+export function createAtlas(el, onClick, onBox, onLine) {
   const g = el.getContext('2d'),
     mini = document.getElementById('mini'),
     tip = document.getElementById('tooltip')
@@ -338,6 +338,45 @@ export function createAtlas(el, onClick, onBox) {
         g.fill()
         g.restore()
       }
+    function drawLine(line, tone, title) {
+      if (!line.length) return
+      const path = new Path2D()
+      for (const i of line) path.lineTo(sx(map.land[i]), sy(map.land[i]))
+      g.save()
+      g.lineCap = 'round'
+      stroke(g, path, '#102527e0', 9)
+      stroke(g, path, tone, 5)
+      for (const i of line) {
+        const tile = map.land[i]
+        g.beginPath()
+        g.arc(sx(tile), sy(tile), 6, 0, Math.PI * 2)
+        g.fillStyle = ink
+        g.fill()
+        g.strokeStyle = s.cells[i].owner === seat ? tone : '#ff7764'
+        g.lineWidth = 3
+        g.stroke()
+      }
+      const mid = map.land[line[Math.floor(line.length / 2)]]
+      const aboveCapital = mid.capital !== undefined && layer === 0 && unit > 56
+      const offset = (stacks.has(mid.id) ? 39 : 23) + (aboveCapital ? 23 : 0)
+      const y = sy(mid) > offset + 15 ? sy(mid) - offset : sy(mid) + offset + 17
+      g.font = 'bold 13px sans-serif'
+      const width = g.measureText(title).width + 16
+      g.fillStyle = ink
+      g.fillRect(sx(mid) - width / 2, y - 11, width, 22)
+      label(g, sx(mid), y, title, 13, tone, ink)
+      g.restore()
+    }
+    for (const a of s.players[seat].armies) {
+      if (drag?.line && view.drawing === a.id) continue
+      drawLine(a.line, '#85f5d3', a.name)
+    }
+    if (drag?.line)
+      drawLine(
+        drag.line,
+        drag.error ? '#ff917b' : '#ffe28a',
+        drag.error || '战线 · ' + drag.line.length + ' 格',
+      )
     const jobs = new Set(s.orders.map((o) => o.from))
     const air = new Set(s.players.filter((p) => p.air).map((p) => p.air.target))
     for (const { p } of visible) {
@@ -352,7 +391,7 @@ export function createAtlas(el, onClick, onBox) {
             u,
             v,
             owner === null ? '#f5c983' : color(owner),
-            group.reduce((n, i) => n + s.players[i].stock.escort, 0),
+            group.reduce((n, i) => n + Math.floor(s.players[i].stock.escort), 0),
           )
         } else if ((layer === 3 || p === source) && unit > 38)
           label(g, u, v, p.id + 1, 11, '#cce4e8', 'transparent')
@@ -408,7 +447,7 @@ export function createAtlas(el, onClick, onBox) {
       const t = map.land[b.to]
       label(g, sx(t) + 35, sy(t) - 23, '⚔', 20, '#fff1cf', '#a03624')
     }
-    if (drag && !drag.pan && drag.moved) {
+    if (drag && !drag.line && !drag.pan && drag.moved) {
       g.fillStyle = '#f8e39a28'
       g.strokeStyle = '#fff1bb'
       g.lineWidth = 1.5
@@ -451,7 +490,37 @@ export function createAtlas(el, onClick, onBox) {
     g.restore()
     return match?.p
   }
+  // Sample between pointer events so a quick sweep still visits intermediate provinces.
+  function extendLine(e) {
+    if (drag.error) return
+    const line = drag.line
+    const n = Math.max(
+      1,
+      Math.ceil(
+        Math.hypot(e.offsetX - drag.lastX, e.offsetY - drag.lastY) / Math.max(3, (map.step * k) / 6),
+      ),
+    )
+    for (let i = 1; i <= n; i++) {
+      const p = hit({
+        offsetX: drag.lastX + ((e.offsetX - drag.lastX) * i) / n,
+        offsetY: drag.lastY + ((e.offsetY - drag.lastY) * i) / n,
+      })
+      if (!p?.land || view.s.cells[p.id].owner !== view.seat) {
+        drag.error = '战线只能经过己方陆地'
+        break
+      }
+      const index = line.indexOf(p.id)
+      if (index >= 0) line.length = index + 1
+      else if (line.length >= 64 || (line.length && !p.links.includes(line.at(-1)))) {
+        drag.error = line.length >= 64 ? '最多 64 格' : '战线不连续，请重新绘制'
+        break
+      } else line.push(p.id)
+    }
+    drag.lastX = e.offsetX
+    drag.lastY = e.offsetY
+  }
   el.onwheel = (e) => {
+    if (drag?.line) return
     e.preventDefault()
     zoom(e.deltaY > 0 ? 0.85 : 1.18, e.offsetX, e.offsetY)
   }
@@ -459,6 +528,7 @@ export function createAtlas(el, onClick, onBox) {
   el.onpointerdown = (e) => {
     if (!map || !e.isPrimary) return
     e.preventDefault()
+    if (view.drawing !== null && e.button === 2) return onLine(null)
     el.setPointerCapture(e.pointerId)
     tip.hidden = true
     drag = {
@@ -469,9 +539,19 @@ export function createAtlas(el, onClick, onBox) {
       pan: e.button === 1 || e.pointerType === 'touch',
       right: e.button === 2,
     }
+    if (e.button === 0 && view.drawing !== null) {
+      Object.assign(drag, { line: [], lastX: e.offsetX, lastY: e.offsetY })
+      extendLine(e)
+      request()
+    }
   }
   el.onpointermove = (e) => {
     if (drag) {
+      if (drag.line) {
+        extendLine(e)
+        request()
+        return
+      }
       const dx = e.offsetX - drag.u,
         dy = e.offsetY - drag.v
       if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true
@@ -515,8 +595,10 @@ export function createAtlas(el, onClick, onBox) {
   el.onpointerup = (e) => {
     if (!drag || !e.isPrimary) return
     const d = drag
+    if (d.line) extendLine(e)
     drag = null
     request()
+    if (d.line) return onLine(d.line, d.error)
     if (!d.moved) {
       const p = hit(e)
       if (p && e.button !== 1) onClick(p.id, !p.land, e.shiftKey, d.right)
@@ -530,7 +612,10 @@ export function createAtlas(el, onClick, onBox) {
       )
     }
   }
-  el.onpointercancel = () => (drag = null)
+  el.onpointercancel = () => {
+    drag = null
+    request()
+  }
   el.onpointerleave = () => {
     hover = null
     tip.hidden = true
@@ -565,8 +650,10 @@ export function createAtlas(el, onClick, onBox) {
       y += (dy * 85) / k
       request()
     },
-    update(s, selected, moving, targets, water, ids, seat) {
-      view = { s, selected, moving, targets, water, ids, seat }
+    update(s, selected, moving, targets, water, ids, seat, drawing) {
+      if (drag?.line && drawing !== view.drawing) drag = null
+      el.style.cursor = drawing === null ? '' : 'crosshair'
+      view = { s, selected, moving, targets, water, ids, seat, drawing }
       request()
     },
     zoom,

@@ -1,10 +1,10 @@
-import { products, daily, gearKeys, design, tech, laws, sum } from '/engine/forces.js'
+import { products, tenth, daily, gearKeys, design, tech, laws, sum } from '/engine/forces.js'
 import { equipmentReport, readiness, supplyReport } from '/engine/mobilization.js'
 import { costs, stats } from '/engine/game.js'
 import { hasPort } from '/engine/theater.js'
 import { icon } from './icons.js'
 
-const number = (n) => Number(n.toFixed(3)).toLocaleString('zh-CN')
+const number = (n) => Number(n.toFixed(1)).toLocaleString('zh-CN')
 const signed = (n) => (n > 0 ? '+' : '') + number(n)
 const label = (key) => products[key].name
 function productionBlock(p, key, coast = true) {
@@ -24,7 +24,7 @@ export function kitDetails(p, u, d, paused = false) {
     .map((k) => {
       const need = d.needs[k],
         have = u.gear[k],
-        gap = need - have
+        gap = tenth(need - have)
       const limiting = gap > 0 && have / need === strength
       if (limiting) limits.push(label(k))
       const status = gap > 0 ? '缺 ' + number(gap) : gap < 0 ? '待退 ' + number(-gap) : '齐备'
@@ -92,10 +92,10 @@ export function stockTable({ s, p, id, map }) {
     <h3>陆军装备</h3>
     <table><thead><tr><th>装备</th><th>库存</th><th>现役缺装</th><th>在训缺装</th><th>余缺</th><th>待退库</th><th>日产</th><th>生产状态</th></tr></thead><tbody>${land}</tbody></table>
     <p>余缺 = 库存 − 现役缺装 − 在训缺装。负数表示赤字。只计当前批次，${report.paused ? '已暂停的 ' + report.paused + ' 个师和' : ''}后续批次不计入。待退装备实际入库后才计入库存。</p>
-    <p>每天零点先生产，再按优先级发放。每师每天最多领取每种编制需求的四分之一，向上取整。日产按当前产线折算，产能攒够一件才入库。</p>
+    <p>每天零点先生产，再按优先级发放。每师每天最多领取每种编制需求的四分之一，向上取整。日产按当前产线折算，每 0.1 单位入库一次。</p>
     <h3>海空装备</h3><div class="reserveGrid">${other}</div>
     <h3>全国补给</h3><div class="stockSummary"><div>库存 <b>${p.supply}</b></div><div>每日产出 <b>+${supply.income}</b></div><div>${supply.draw < 0 ? '训练退回' : '训练领取'} <b>${Math.abs(supply.draw)}</b></div><div>下个零点预计 <b>${supply.after}</b></div></div>
-    <p>补给用于行动、建设和训练。驻军不按日消耗补给。预测按当前工厂和在训队列计算，不含新命令及赔款。</p>`
+    <p>补给用于行动、建设和训练。驻军不按日消耗补给。预测按当前工厂和在训队列计算，不含行军、新命令及赔款。</p>`
 }
 
 // Keep the hover and keyboard focus targets mounted across multiplayer snapshots.
@@ -155,8 +155,8 @@ export function renderResources(root, p, pool, army) {
         ['下个零点预计库存', number(supply.after)],
         ['当前批次尚需补给', number(supply.remaining)],
       ],
-      '补给全国共用。每天零点先入库再分配给训练队列，驻军不按日消耗。取消训练会退还已领取的补给。预测不含新命令和赔款。',
-      '下令时扣除。陆军每师每段 2，登陆每师 4，空军任务 8，舰队巡逻 10，改善关系 10，建厂 ' +
+      '补给全国共用。每天零点先入库再分配给训练队列，驻军不按日消耗。取消训练会退还已领取的补给。预测不含行军、新命令和赔款。',
+      '行军逐段领取，每师每格 2，登陆每师 4。缺补给时仅以 20% 速度前进。其余行动下令时扣除，空军任务 8，舰队巡逻 10，改善关系 10，建厂 ' +
         costs.factory.supply +
         '，筑防 ' +
         costs.fort.supply +

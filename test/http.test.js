@@ -77,7 +77,11 @@ test('真实 HTTP 会话：管理员发放账号，32 人同局，第 33 人被�
   await clients[1]('create', { save: null }, 400)
   const loaded = await clients[1]('create', { save })
   assert.equal(loaded.seat, 1)
-  assert.deepEqual(loaded.state, save.state)
+  const { reports, ...live } = save.state
+  assert.deepEqual(loaded.state, live)
+  assert.deepEqual((await clients[1]('save', { code: loaded.code })).state, save.state)
+  assert.deepEqual((await clients[1]('reports', { code: loaded.code })).items, reports)
+  await clients[1]('reports', { code: loaded.code, before: -1 }, 400)
   assert.notEqual(loaded.code, code)
   const credential = await admin('reset', { name: '指挥官1' })
   await clients[1]('poll', { code }, 401)

@@ -51,7 +51,7 @@ test('全国余缺按当前批次和实际缺装计算，排除他国、暂停�
   send({ type: 'queue', id: p.queue[1].id, action: 'pause' })
   s.divisions.find((u) => u.owner === 1).gear.rifle = 0
   const u = s.divisions.find((u) => u.owner === 0 && u.template === 1)
-  u.gear.rifle = 2.875
+  u.gear.rifle = 2.9
   p.queue[0].recruits[0].gear.rifle = 1
   p.stock.rifle = 4
   const report = equipmentReport(s, 0)
@@ -60,14 +60,14 @@ test('全国余缺按当前批次和实际缺装计算，排除他国、暂停�
   assert.deepEqual(report.rows[0], {
     key: 'rifle',
     stock: 4,
-    field: 0.125,
+    field: 0.1,
     training: 5,
     returns: 0,
-    balance: -1.125,
+    balance: -1.1,
   })
   assert.equal(report.rows[1].training, 4)
   send({ type: 'queue', id: p.queue[0].id, action: 'cancel' })
-  assert.equal(equipmentReport(s, 0).rows[0].balance, 4.875)
+  assert.equal(equipmentReport(s, 0).rows[0].balance, 4.9)
 })
 test('补给预测与零点结算一致，计入训练上限、暂停、库存不足和撤销返还', () => {
   const { s, p, send, train, next } = setup()

@@ -13,7 +13,9 @@ export const clock = (s) => s.day * 24 + s.hour
 export function halt(u) {
   u.path = []
   u.sea = []
-  u.eta = 0
+  u.remaining = 0
+  u.supplied = false
+  u.deployment = false
 }
 export function selectedUnits(s, id, ids) {
   check(Array.isArray(ids) && ids.length > 0 && ids.length <= 120, '请选择 1 至 120 个师')
