@@ -36,7 +36,7 @@ function production({ p, s, id, map }) {
      .map(([key, item]) => {
        const blocked = (item.requires && !p.tech.includes(item.requires)) || (item.naval && !coast)
        return `<div class="line"><span>${item.name}${blocked ? '<small>' + (item.naval ? '需要海岸' : '需要装甲车辆') + '</small>' : ''}</span>
-      <strong data-stock="${key}">${p.stock[key]}</strong><small data-progress="${key}">${p.progress[key]} / ${item.cost}</small>
+      <strong data-stock="${key}">${Number(p.stock[key].toFixed(2))}</strong><small data-progress="${key}">${p.progress[key]} / ${item.cost}</small>
       ${counter(key, item.name, p.lines[key], 0, industry, blocked)}</div>`
      })
      .join('')}
@@ -79,7 +79,7 @@ function air({ p, s, id, map, selected, water }) {
    ${s.players.map((v, i) => (v.air?.target === selected ? row(nations[i], presence(s, i, selected, false) + ' 制空战力') : '')).join('')}
    <p>在地图上选择目标省份再指派任务。航空队整体出动，消耗 8 补给。每两天结算一次空战，制空战力必须领先才能发挥效果。</p>
    <button data-air="support" class="wide" ${lock(block)}>地面支援 · 进攻或防御 +${Math.min(p.tech.includes('dive') ? 50 : 30, p.stock.bomber * 10)}%</button>
-   <button data-air="bomb" class="wide" ${lock(block || !p.stock.bomber || s.cells[selected].owner === id)}>战略轰炸 · 每 3 天破坏敌方工厂或驻军</button>
+   <button data-air="bomb" class="wide" ${lock(block || !p.stock.bomber || s.cells[selected].owner === id)}>战略轰炸 · 每 3 天破坏敌方工厂或削减驻军组织度</button>
    ${busy ? '<button data-air="recall" class="wide">召回航空队</button>' : ''}`
 }
 export function navalReport(s, map, zone) {
@@ -108,13 +108,11 @@ function fleet({ p, s, id, map, selected, water }) {
       ? '请在地图上选择己方沿海出发省份'
       : !targets.length
         ? '先控制与敌方海岸接壤的海格'
-        : c.troops < 2
-          ? '出发省份至少需要 2 个师'
+        : !s.divisions.some((u) => u.at === selected)
+          ? '请先选择沿海驻军'
           : !p.stock.transport
             ? '运输船不足'
-            : s.orders.some((o) => o.type === 'move' && o.from === selected)
-              ? '该省已派出部队'
-              : ''
+            : ''
   return `<div class="brief"><span>护航舰　<b>${p.stock.escort}</b></span><span>运输船　<b>${p.stock.transport}</b></span></div>
   ${row('巡逻位置', map.water[p.fleet]?.name || '待命')}
   ${zone === undefined ? '' : '<h3>' + map.water[zone].name + '</h3>' + navalReport(s, map, zone)}
@@ -164,7 +162,7 @@ export function openPanel(key, { room, map, selected, water, show, close, order,
         return
       }
       for (const k of Object.keys(products)) {
-        form.querySelector('[data-stock="' + k + '"]').textContent = p.stock[k]
+        form.querySelector('[data-stock="' + k + '"]').textContent = Number(p.stock[k].toFixed(2))
         form.querySelector('[data-progress="' + k + '"]').textContent =
           p.progress[k] + ' / ' + products[k].cost
       }

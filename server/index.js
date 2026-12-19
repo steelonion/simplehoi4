@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib'
 import http from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { readFile } from 'node:fs/promises'
@@ -15,7 +16,8 @@ export async function makeServer(dir = root + 'data', initial = process.env.ADMI
   const users = await accounts(dir, initial)
   const rooms = createRooms()
   const attempts = new Map()
-  const timer = setInterval(() => rooms.tick(Date.now()), 100)
+  const snapshots = new WeakMap()
+  const timer = setInterval(() => rooms.tick(Date.now()), 35)
   timer.unref()
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -33,7 +35,11 @@ export async function makeServer(dir = root + 'data', initial = process.env.ADMI
       if (req.method === 'GET') {
         if (path === '/favicon.ico') return res.writeHead(204).end()
         const file = path === '/' ? '/index.html' : path
-        if (!/^\/(?:[a-z]+\.(?:js|html|css)|engine\/(?:map|game|forces|theater)\.js)$/.test(file))
+        if (
+          !/^\/(?:[a-z]+\.(?:js|html|css)|engine\/(?:map|game|forces|theater|rules|mobilization|combat|diplomacy)\.js)$/.test(
+            file,
+          )
+        )
           return json({}, 404)
         const body = await readFile(root + (file.startsWith('/engine/') ? '' : 'public') + file).catch(
           () => null,
@@ -54,7 +60,7 @@ export async function makeServer(dir = root + 'data', initial = process.env.ADMI
       req.setEncoding('utf8')
       for await (const chunk of req) {
         raw += chunk
-        check(raw.length <= 1000000, '请求内容过大')
+        check(raw.length <= 12000000, '请求内容过大')
       }
       const data = JSON.parse(raw)
       const token = req.headers.cookie?.match(/(?:^|;\s*)ember=([a-f0-9]{64})(?:;|$)/)?.[1]
@@ -98,7 +104,22 @@ export async function makeServer(dir = root + 'data', initial = process.env.ADMI
         check(name === 'admin', '仅管理员可操作')
         return json(action === 'users' ? users.list() : await users.issue(data.name, action === 'reset'))
       }
-      return json(rooms.handle(action, name, data))
+      const result = rooms.handle(action, name, data)
+      // Serialize the shared world once per revision. Seat metadata stays request-specific.
+      if (action === 'poll' && result.state) {
+        const { state, ...meta } = result
+        let cached = snapshots.get(state)
+        if (cached?.revision !== meta.revision) {
+          cached = { revision: meta.revision, body: JSON.stringify(state) }
+          snapshots.set(state, cached)
+        }
+        const body = JSON.stringify(meta).slice(0, -1) + ',"state":' + cached.body + '}'
+        const compressed = /\bgzip\b/.test(req.headers['accept-encoding'] || '')
+        if (compressed) res.setHeader('Content-Encoding', 'gzip')
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+        return res.end(compressed ? gzipSync(body, { level: 1 }) : body)
+      }
+      return json(result)
     } catch (e) {
       if (e.code || e instanceof TypeError || e instanceof SyntaxError)
         return json({ error: '请求或存档数据无效' }, 400)

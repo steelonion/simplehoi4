@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { generate } from '../engine/map.js'
-import { newGame, command, advance, strength } from '../engine/game.js'
+import { newGame, command, advance } from '../engine/game.js'
 import { decide } from '../controllers/strategist.js'
 import { stepRoom, createRooms } from '../server/rooms.js'
 import { loadSave, SAVE_VERSION } from '../server/saves.js'
@@ -39,6 +39,9 @@ test('种子复现地图，每省双向相邻，每个阵营的领土连通', ()
     assert.notDeepEqual(land[0], generate('群岛', n).land[0])
     for (const p of land) {
       assert.equal(p.coast, p.waters.length > 0)
+      assert.equal(land[p.state].home, p.home)
+      assert.ok(p.population > 0 && p.vp > 0)
+      for (const j of p.rivers) assert.ok(p.links.includes(j) && land[j].rivers.includes(p.id))
       for (const i of p.waters) assert.ok(water[i].shores.includes(p.id))
       assert.ok(p.name && !p.name.includes('undefined'))
       for (const i of p.links) assert.ok(land[i].links.includes(p.id))
@@ -54,64 +57,15 @@ test('种子复现地图，每省双向相邻，每个阵营的领土连通', ()
   for (const n of [1, 33, 2.1]) assert.throws(() => generate('seed', n))
 })
 
-test('玩家与策略控制器都不能越权、透支或跨省跳跃，拒绝的指令无副作用', () => {
-  const game = newGame('steel', 7)
-  const p = game.map.land.find((p) => p.capital === 0)
-  const from = p.id,
-    to = p.links[0]
-  const original = structuredClone(game)
-  decide(game, 0)
-  assert.deepEqual(original, game)
-  assert.throws(() => command(game, 1, { type: 'recruit', from, actor: 0 }))
-  for (const order of [
-    { type: 'move', from, to: from, amount: 1 },
-    { type: 'move', from, to, amount: 12 },
-    { type: 'move', from, to, amount: -2 },
-    { type: 'factory', from },
-    { type: 'toString', from },
-  ]) {
-    assert.throws(() => command(game, 0, order))
-  }
-  assert.deepEqual(original, game)
-  command(game, 0, { type: 'recruit', from })
-  assert.throws(() => command(game, 0, { type: 'recruit', from }))
-  assert.equal(game.state.players[0].people, 118)
-  assert.equal(game.state.players[0].supply, 330)
-  advance(game)
-  advance(game)
-  assert.equal(game.state.cells[from].troops, 15)
-  game.state.players[0].supply = 0
-  assert.throws(() => command(game, 0, { type: 'fort', from }))
-})
-
-test('行军、攻占、取消敌方生产、文件恢复与确定性推进', () => {
-  const game = newGame('attack', 7)
-  const p = game.map.land.find((p) => p.links.some((i) => game.state.cells[i].owner !== p.home))
-  const to = p.links.find((i) => game.state.cells[i].owner !== p.home)
-  const cell = game.state.cells[to]
-  cell.factories = 0
-  command(game, cell.owner, { type: 'factory', from: to })
-  const amount = Math.floor(strength(cell, game.map.land[to], game.state)) + 1
-  game.state.cells[p.id].troops = amount + 1
-  command(game, p.home, { type: 'move', from: p.id, to, amount })
-  const file = JSON.parse(JSON.stringify({ version: SAVE_VERSION, state: game.state, seat: p.home }))
-  const restored = loadSave(file)
-  assert.deepEqual(game, restored)
-  for (let i = 0; i < 6; i++) {
-    advance(game)
-    advance(restored)
-  }
-  assert.deepEqual(game, restored)
-  assert.equal(cell.owner, p.home)
-  assert.equal(cell.factories, 0)
-  file.state.orders[1].to = p.id
-  assert.throws(() => loadSave(file))
-})
-
 test('32 阵营全 AI 通过公共指令接口完成战役，终局冻结', () => {
   const game = newGame('full', 32)
   const room = { game, seats: Array(32).fill(null), speed: 4, revision: 1 }
-  for (let day = 0; day < 365 && game.state.winner === null; day++) stepRoom(room)
+  for (let hour = 0; hour < 365 * 24 && game.state.winner === null; hour++) {
+    stepRoom(room)
+    if (hour % 960 === 0)
+      assert.deepEqual(loadSave({ version: SAVE_VERSION, seat: 0, state: game.state }).state, game.state)
+  }
+  assert.ok(game.state.players.some((p) => p.defeated))
   assert.ok(Number.isInteger(game.state.winner))
   assert.equal(room.speed, 0)
   const previous = structuredClone(game.state)
@@ -127,7 +81,7 @@ test('联机断线重入保留席位，主动离开交接房主', () => {
   assert.throws(() => handle('join', 'c', { code, seat: 16 }))
   handle('speed', 'a', { code, speed: 4 })
   tick(Date.now() + 1000)
-  assert.equal(handle('poll', 'b', { code }).state.day, 1)
+  assert.equal(handle('poll', 'b', { code }).state.hour, 1)
   handle('leave', 'a', { code })
   const result = handle('poll', 'b', { code })
   assert.equal(result.host, 'b')
@@ -135,20 +89,57 @@ test('联机断线重入保留席位，主动离开交接房主', () => {
   assert.equal(result.seats[0], null)
 })
 
-test('两方没有陆地边界时，双方 AI 都能组织跨海登陆', () => {
+test('AI 使用统一指令发起两栖行动，编组、训练、科研和设计模板，存档可续玩', () => {
   const game = newGame('登陆', 2),
-    room = { game, seats: [null, null], speed: 1, revision: 1 }
-  const { map, state } = game
-  assert.ok(map.land.every((p) => p.links.every((i) => map.land[i].home === p.home)))
-  const actors = new Set()
-  for (let day = 0; day < 12; day++) {
+    room = { game, seats: [null, null], speed: 2, revision: 1 }
+  const { state: s, map } = game
+  const before = structuredClone(s)
+  decide(game, 0)
+  assert.deepEqual(before, s)
+  const landed = new Set()
+  for (let h = 0; h < 24 * 26; h++) {
     stepRoom(room)
-    for (const order of state.orders)
-      if (order.landing) {
-        actors.add(order.actor)
-        assert.notEqual(map.land[order.from].continent, map.land[order.to].continent)
-      }
+    for (const u of s.divisions) if (u.sea.length) landed.add(u.owner)
+    if (h % 120 === 0) assert.deepEqual(loadSave({ version: SAVE_VERSION, state: s, seat: 0 }), game)
   }
-  assert.equal(actors.size, 2)
-  assert.ok(state.cells.some((c, i) => map.land[i].home !== c.owner))
+  assert.equal(landed.size, 2)
+  assert.ok(s.cells.some((c, i) => map.land[i].home !== c.owner))
+  assert.ok(
+    s.players.every((p) => p.templates.length > 3 && p.armies.length && p.tech.length && p.serial > 15),
+  )
+  assert.ok(Object.isFrozen(room.observationMap.land[0].links))
+  assert.notEqual(room.observationMap, map)
+})
+test('选中多个独立师，排队行军、停止、跨国越权校验和存档', () => {
+  const g = newGame('五月', 7),
+    s = g.state,
+    from = s.divisions[0].at
+  const ids = s.divisions.slice(0, 3).map((u) => u.id)
+  const to = g.map.land.find((r) => r.home === 0 && r.id !== from && !r.links.includes(from)).id
+  const send = (o) => command(g, 0, o)
+  const before = structuredClone(s)
+  for (const o of [
+    { type: 'move', ids: [ids[0], ids[0]], to },
+    { type: 'move', ids: [...ids, s.divisions.at(-1).id], to },
+    { type: 'move', ids, to: s.cells.findIndex((c) => c.owner !== 0) },
+    { type: 'move', ids, to: 99999 },
+    { type: 'factory', from },
+    { type: 'toString' },
+  ])
+    assert.throws(() => send(o))
+  assert.deepEqual(s, before)
+  send({ type: 'army', ids, name: '东线' })
+  assert.ok(s.divisions.slice(0, 3).every((u) => u.army === s.players[0].armies[0].id))
+  send({ type: 'move', ids, to })
+  assert.ok(s.divisions[0].path.length > 1)
+  send({ type: 'move', ids, to: from, append: true })
+  send({ type: 'stop', ids: [ids[0]] })
+  assert.deepEqual(s.divisions[0].path, [])
+  assert.equal(s.divisions[1].path.at(-1), from)
+  const restored = loadSave({ version: SAVE_VERSION, state: s, seat: 0 })
+  for (let i = 0; i < 120; i++) {
+    advance(g)
+    advance(restored)
+  }
+  assert.deepEqual(restored, g)
 })

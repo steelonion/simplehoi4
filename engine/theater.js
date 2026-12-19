@@ -1,5 +1,5 @@
 import { nations } from './map.js'
-import { detach } from './forces.js'
+import { war } from './diplomacy.js'
 
 export const hasPort = (s, map, id) => map.land.some((r) => r.coast && s.cells[r.id].owner === id)
 export function presence(s, id, zone, naval) {
@@ -48,7 +48,7 @@ export function landingTargets(s, map, actor, from) {
   if (!map.land[from]?.coast || s.cells[from].owner !== actor) return []
   const zone = s.players[actor].fleet
   if (zone === null || control(s, zone, true) !== actor) return []
-  return map.water[zone].shores.filter((i) => s.cells[i].owner !== actor).map((i) => map.land[i])
+  return map.water[zone].shores.filter((i) => war(s, actor, s.cells[i].owner)).map((i) => map.land[i])
 }
 export function resolveTheaters(s, map, log) {
   // Resolve against pre-combat force levels so player order cannot decide a tie.
@@ -57,7 +57,9 @@ export function resolveTheaters(s, map, log) {
     for (const naval of [true, false]) {
       const zone = naval ? p.fleet : p.air?.target
       if (zone == null) continue
-      const enemy = Math.max(...s.players.map((_, i) => (i === id ? 0 : presence(s, i, zone, naval))))
+      const enemy = Math.max(
+        ...s.players.map((_, i) => (!war(s, id, i) ? 0 : presence(s, i, zone, naval))),
+      )
       if (!enemy || s.day % 2) continue
       const own = presence(s, id, zone, naval)
       if (own <= enemy || s.day % 4 === 0) losses.push({ id, naval, zone })
@@ -81,13 +83,11 @@ export function resolveTheaters(s, map, log) {
     if (p.air?.mode !== 'bomb' || !p.stock.bomber) continue
     const t = p.air.target,
       c = s.cells[t]
-    if (c.owner === id || control(s, t, false) !== id) continue
-    if (!c.factories && c.troops === 1) continue
+    if (!war(s, id, c.owner) || control(s, t, false) !== id) continue
+    const unit = s.divisions.find((u) => u.at === t)
     if (c.factories) c.factories--
-    else {
-      c.troops--
-      c.units = detach(c, c.troops)
-    }
+    else if (unit) unit.org = Math.max(0, unit.org - 20)
+    else continue
     log(s, '轰炸命中' + map.land[t].name, id)
     log(s, map.land[t].name + '遭' + nations[id] + '轰炸', c.owner)
   }

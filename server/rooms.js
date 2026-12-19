@@ -1,3 +1,4 @@
+const interval = [Infinity, 1200, 600, 300, 150, 75]
 import { randomBytes } from 'node:crypto'
 import { check, command, newGame, advance, RuleError } from '../engine/game.js'
 import { decide } from '../controllers/strategist.js'
@@ -18,7 +19,7 @@ export function stepRoom(room) {
   // the live engine. Every controller goes through command(), including bots.
   let snapshot
   for (const [id, name] of seats.entries())
-    if (!name) {
+    if (!name && game.state.hour === 0 && !game.state.players[id].defeated) {
       room.observationMap ??= freezeMap(structuredClone(game.map))
       snapshot ??= { map: room.observationMap, state: structuredClone(game.state) }
       for (const order of decide(snapshot, id)) {
@@ -93,9 +94,9 @@ export function createRooms() {
         break
       case 'speed':
         check(user === room.host, '仅房主可控制时间')
-        check([0, 1, 2, 4].includes(data.speed) && game.state.winner === null, '无法调整速度')
+        check([0, 1, 2, 3, 4, 5].includes(data.speed) && game.state.winner === null, '无法调整速度')
         room.speed = data.speed
-        room.next = Date.now() + 3000 / room.speed
+        room.next = Date.now() + interval[room.speed]
         room.revision++
         break
       case 'leave':
@@ -126,7 +127,7 @@ export function createRooms() {
       }
       if (!r.speed || now < r.next) continue
       stepRoom(r)
-      r.next = now + 3000 / r.speed
+      r.next = now + interval[r.speed]
     }
   }
   return { handle, tick }

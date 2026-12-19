@@ -1,3 +1,5 @@
+import { war } from '/engine/diplomacy.js'
+import { spec, readiness, templateOf } from '/engine/mobilization.js'
 import { nations, terrain } from '/engine/map.js'
 import { control } from '/engine/theater.js'
 
@@ -87,7 +89,64 @@ function marker(g, x, y, tone, count, kind) {
   } else label(g, x - w / 2 + 11, y, '舰', 11, ink, 'transparent')
   label(g, x + 10, y, count, 12, '#fff4d9', 'transparent')
 }
-export function createAtlas(el, onClick) {
+// Triangular facets are drawn in world coordinates so terrain stays anchored while zooming.
+function triangle(g, a, b, c, color) {
+  g.beginPath()
+  g.moveTo(...a)
+  g.lineTo(...b)
+  g.lineTo(...c)
+  g.closePath()
+  g.fillStyle = color
+  g.fill()
+}
+function relief(g, p, path, unit) {
+  const { x, y } = p
+  for (const [i, v] of p.poly.entries()) {
+    const light = (i * 13 + p.id * 31) % 7
+    triangle(
+      g,
+      [x, y],
+      v,
+      p.poly.at(i - 1),
+      light < 3 ? '#ffffff10' : light > 4 ? '#07181914' : '#08162406',
+    )
+  }
+  if (unit < 42 || !p.land) return
+  g.save()
+  g.clip(path)
+  function peak(x, y, w, h, tree) {
+    const top = [x, y - h],
+      foot = [x - 2, y + 2]
+    triangle(g, [x - w, y], foot, top, tree ? '#427052' : '#bcb399')
+    triangle(g, [x + w, y], foot, top, tree ? '#244c41' : '#606761')
+    if (!tree && p.type === 2)
+      triangle(g, top, [x - w * 0.37, y - h * 0.63], [x + w * 0.3, y - h * 0.7], '#ebe7d4')
+  }
+  if (p.type === 2 || p.type === 3) {
+    peak(x - 16, y + 10, 17, p.type === 2 ? 29 : 13, false)
+    peak(x + 6, y + 17, 21, p.type === 2 ? 41 : 18, false)
+    peak(x + 21, y + 15, 13, p.type === 2 ? 22 : 12, false)
+  }
+  if (p.type === 1)
+    for (let i = 0; i < 10; i++) {
+      const a = x - 23 + ((i * 17 + p.id) % 46),
+        b = y - 14 + ((i * 7 + p.id) % 38)
+      peak(a, b, 6, 13 + (i % 5), true)
+    }
+  if (p.vp > 1) {
+    for (let i = 0; i < (p.vp === 20 ? 8 : 3); i++) {
+      const a = x - 16 + ((i * 13) % 32),
+        b = y + 9 - Math.floor(i / 3) * 9
+      g.fillStyle = '#625b4c'
+      g.fillRect(a, b, 9, 7)
+      g.fillStyle = '#e2d1a4'
+      g.fillRect(a, b, 5, 7)
+      triangle(g, [a - 1, b], [a + 10, b], [a + 5, b - 5], '#9a5944')
+    }
+  }
+  g.restore()
+}
+export function createAtlas(el, onClick, onBox) {
   const g = el.getContext('2d'),
     mini = document.getElementById('mini'),
     tip = document.getElementById('tooltip')
@@ -134,7 +193,12 @@ export function createAtlas(el, onClick) {
     frame = null
     if (!width || !view || !map) return
     bound()
-    const { s, selected, moving, targets, water } = view
+    const { s, selected, moving, targets, water, ids } = view
+    const stacks = new Map()
+    for (const u of s.divisions) {
+      if (!stacks.has(u.at)) stacks.set(u.at, [])
+      stacks.get(u.at).push(u)
+    }
     const current = map.land[selected],
       source = water === null ? current : map.water[water]
     const allowed = moving === 'landing' ? targets : current.links
@@ -166,8 +230,9 @@ export function createAtlas(el, onClick) {
         if (fleets.has(p.id)) g.fillStyle = '#527d8b'
       }
       g.fill(path)
-      if (unit > 32 || layer === 1) {
-        g.fillStyle = patterns[p.land ? p.type : 4]
+      if (unit > 22) relief(g, p, path, unit)
+      if ((p.land && s.cells[p.id].owner !== p.home) || (!p.land && unit > 40)) {
+        g.fillStyle = patterns[p.land ? 1 : 4]
         g.fill(path)
       }
       stroke(g, path, p.land ? '#24332d69' : layer === 3 ? '#aad7daab' : '#abd8df42', 0.95 / k)
@@ -179,12 +244,27 @@ export function createAtlas(el, onClick) {
         g.fill(path)
       }
     }
-    const borders = new Path2D(),
+    const rivers = new Path2D(),
+      front = new Path2D(),
+      states = new Path2D(),
+      borders = new Path2D(),
       coast = new Path2D()
     for (const { p } of visible)
       if (p.land) {
         for (const [i, [vx, vy, j]] of p.poly.entries()) {
-          if (j >= 0 && s.cells[j].owner === s.cells[p.id].owner) continue
+          if (j >= 0) {
+            const a = p.poly.at(i - 1)
+            const edge = (path) => {
+              path.moveTo(a[0], a[1])
+              path.lineTo(vx, vy)
+            }
+            if (p.rivers.includes(j)) edge(rivers)
+            if (war(s, s.cells[j].owner, s.cells[p.id].owner)) edge(front)
+            if (s.cells[j].owner === s.cells[p.id].owner) {
+              if (map.land[j].state !== p.state) edge(states)
+              continue
+            }
+          }
           const path = j >= 0 ? borders : coast
           const a = p.poly.at(i - 1)
           path.moveTo(a[0], a[1])
@@ -211,16 +291,27 @@ export function createAtlas(el, onClick) {
         stroke(g, path, p === hover ? '#fffcea' : '#ffdb72', 2 / k)
       }
     }
+    stroke(g, states, '#2e443b88', 1.3 / k)
+    stroke(g, rivers, '#5597b9', 2.5 / k)
+    stroke(g, front, '#bb3e26', 3 / k)
     g.restore()
     // Routes follow the same water tiles checked by the engine.
-    for (const o of s.orders)
-      if (o.type === 'move') {
-        const route = [map.land[o.from], ...o.route.map((i) => map.water[i]), map.land[o.to]]
+    const seen = new Set()
+    for (const o of s.divisions)
+      if (o.path.length) {
+        const key = o.at + '-' + o.path.join(',')
+        if (seen.has(key)) continue
+        seen.add(key)
+        const route = [
+          map.land[o.at],
+          ...o.sea.map((i) => map.water[i]),
+          ...o.path.map((i) => map.land[i]),
+        ]
         const path = new Path2D()
         for (const p of route) path.lineTo(sx(p), sy(p))
         stroke(g, path, ink, 4)
-        g.setLineDash(o.landing ? [6, 4] : [])
-        stroke(g, path, o.landing ? '#91f1ff' : '#ffe385', 2.5)
+        g.setLineDash(o.sea.length ? [6, 4] : [])
+        stroke(g, path, o.sea.length ? '#91f1ff' : '#ffe385', 2.5)
         g.setLineDash([])
         const end = route.at(-1),
           prev = route.at(-2)
@@ -236,7 +327,7 @@ export function createAtlas(el, onClick) {
         g.fill()
         g.restore()
       }
-    const jobs = new Set(s.orders.filter((o) => o.type !== 'move').map((o) => o.from))
+    const jobs = new Set(s.orders.map((o) => o.from))
     const air = new Set(s.players.filter((p) => p.air).map((p) => p.air.target))
     for (const { p } of visible) {
       const u = sx(p),
@@ -258,34 +349,82 @@ export function createAtlas(el, onClick) {
         if (p === source && unit > 58) label(g, u, v + 21, p.name, 12, '#fff3cf', '#1b363f')
         continue
       }
-      const c = s.cells[p.id],
+      const list = stacks.get(p.id) || [],
         cap = p.capital !== undefined,
         important = p === source || p === hover
-      if (unit < 35 && !important) {
-        if (cap) label(g, u, v, '★', 14, '#ffe19a', '#192d2a')
-        else if (c.troops > 1) {
+      const chosen = list.some((d) => ids.has(d.id))
+      if (unit < 34 && !important && !chosen) {
+        if (cap) label(g, u, v, '★', 16, '#ffe19a', '#192d2a')
+        else if (list.length) {
           g.fillStyle = ink
-          g.fillRect(u - 2, v - 2, 4, 4)
+          g.fillRect(u - 2, v - 2, 5, 5)
         }
         continue
       }
-      if (cap || important || unit >= 108 || (layer === 2 && unit >= 55) || (c.troops > 1 && unit >= 46))
-        marker(g, u, v, color(c.owner), c.troops, 'army')
-      else {
-        g.fillStyle = '#213737a6'
-        g.beginPath()
-        g.arc(u, v, 2.5, 0, Math.PI * 2)
-        g.fill()
+      if (list.length) {
+        const d = list[0],
+          tone = color(d.owner)
+        marker(g, u, v, tone, list.length, 'army')
+        const w = 40
+        if (chosen)
+          (g.strokeStyle = '#fff58d'), (g.lineWidth = 2), g.strokeRect(u - w / 2 - 3, v - 13, w + 6, 33)
+        g.fillStyle = '#172320'
+        g.fillRect(u - 20, v + 10, 40, 7)
+        g.fillStyle = '#ade4a2'
+        g.fillRect(u - 19, v + 11, (38 * list.reduce((n, a) => n + a.org, 0)) / list.length / 100, 2)
+        g.fillStyle = '#edc369'
+        g.fillRect(
+          u - 19,
+          v + 14,
+          (38 * list.reduce((n, a) => n + readiness(a, spec(s, a)), 0)) / list.length,
+          2,
+        )
+        const t = templateOf(s.players[d.owner], d)
+        if (/[ZT]/.test(t.key) || t.key.includes('A'))
+          label(g, u - 9, v, t.key.includes('A') ? '炮' : '装', 11, ink, tone)
       }
-      if ((cap || important || unit >= 92) && unit > 38)
-        label(g, u, v + 20, (cap ? '★ ' : '') + p.name, 12, '#fff4d9', '#28332a')
-      if (cap && unit > 51 && layer === 0)
-        label(g, u, v - 25, nations[c.owner], Math.min(20, unit * 0.21))
+      if ((cap || important || (p.vp > 1 && unit > 94)) && unit > 36)
+        label(g, u, v + (list.length ? 28 : 16), (cap ? '★ ' : '') + p.name, 12, '#fff4d9', '#28332a')
+      if (cap && unit > 56 && layer === 0)
+        label(g, u, v - 25, nations[s.cells[p.id].owner], Math.min(20, unit * 0.2))
       if (jobs.has(p.id)) {
         g.fillStyle = '#ffd174'
         g.fillRect(u + 16, v - 15, 7, 7)
       }
       if (air.has(p.id)) label(g, u - 27, v, '空', 12, '#fff3c9', ink)
+    }
+    if (unit < 46 && layer === 0) {
+      const centers = s.players.map(() => ({ x: 0, y: 0, n: 0 }))
+      for (const p of map.land) {
+        const c = centers[s.cells[p.id].owner]
+        c.x += p.x
+        c.y += p.y
+        c.n++
+      }
+      centers.forEach((c, i) => {
+        if (c.n < 10) return
+        const p = { x: c.x / c.n, y: c.y / c.n }
+        label(
+          g,
+          sx(p),
+          sy(p),
+          nations[i],
+          Math.max(11, Math.min(26, Math.sqrt(c.n) * unit * 0.14)),
+          ink,
+          '#f4ebcca8',
+        )
+      })
+    }
+    for (const b of s.battles) {
+      const t = map.land[b.to]
+      label(g, sx(t) + 18, sy(t) - 15, '⚔', 20, '#fff1cf', '#a03624')
+    }
+    if (drag && !drag.pan && drag.moved) {
+      g.fillStyle = '#f8e39a28'
+      g.strokeStyle = '#fff1bb'
+      g.lineWidth = 1.5
+      g.fillRect(drag.u, drag.v, drag.dx, drag.dy)
+      g.strokeRect(drag.u, drag.v, drag.dx, drag.dy)
     }
     overview(s)
   }
@@ -327,28 +466,38 @@ export function createAtlas(el, onClick) {
     e.preventDefault()
     zoom(e.deltaY > 0 ? 0.85 : 1.18, e.offsetX, e.offsetY)
   }
+  el.oncontextmenu = (e) => e.preventDefault()
   el.onpointerdown = (e) => {
-    if (!e.isPrimary || !map) return
+    if (!map || !e.isPrimary) return
+    e.preventDefault()
     el.setPointerCapture(e.pointerId)
-    drag = { u: e.clientX, v: e.clientY, x, y }
     tip.hidden = true
+    drag = {
+      u: e.offsetX,
+      v: e.offsetY,
+      x,
+      y,
+      pan: e.button === 1 || e.pointerType === 'touch',
+      right: e.button === 2,
+    }
   }
   el.onpointermove = (e) => {
-    if (!view || !e.isPrimary) return
     if (drag) {
-      const dx = e.clientX - drag.u,
-        dy = e.clientY - drag.v
+      const dx = e.offsetX - drag.u,
+        dy = e.offsetY - drag.v
       if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true
-      if (drag.moved) {
+      drag.dx = dx
+      drag.dy = dy
+      if (drag.pan) {
         x = drag.x - dx / k
         y = drag.y - dy / k
         bound()
-        request()
       }
+      request()
       return
     }
     const p = hit(e)
-    if (hover !== p) {
+    if (p !== hover) {
       hover = p
       request()
     }
@@ -359,22 +508,36 @@ export function createAtlas(el, onClick) {
         p.name +
         ' · ' +
         (p.land
-          ? nations[c.owner] + ' · ' + terrain[p.type] + ' · ' + c.troops + ' 师'
-          : (nations[control(view.s, p.id, true)] || '无人控制') +
+          ? nations[c.owner] +
             ' · ' +
-            p.shores.length +
-            ' 个沿岸省份')
+            terrain[p.type] +
+            ' · ' +
+            c.population.toLocaleString() +
+            ' 人 · ' +
+            view.s.divisions.filter((u) => u.at === p.id).length +
+            ' 师'
+          : nations[control(view.s, p.id, true)] || '无人控制')
       tip.style.left = Math.max(2, Math.min(width - tip.offsetWidth - 5, e.offsetX + 14)) + 'px'
       tip.style.top = Math.min(height - 40, e.offsetY + 19) + 'px'
     }
   }
   el.onpointerup = (e) => {
-    if (!e.isPrimary) return
-    if (drag && !drag.moved) {
-      const p = hit(e)
-      if (p) onClick(p.id, !p.land)
-    }
+    if (!drag || !e.isPrimary) return
+    const d = drag
     drag = null
+    request()
+    if (!d.moved) {
+      const p = hit(e)
+      if (p && e.button !== 1) onClick(p.id, !p.land, e.shiftKey, d.right)
+    } else if (!d.pan && !d.right) {
+      const inside = (x, a, b) => x >= Math.min(a, b) && x <= Math.max(a, b)
+      onBox(
+        map.land
+          .filter((p) => inside(sx(p), d.u, e.offsetX) && inside(sy(p), d.v, e.offsetY))
+          .map((p) => p.id),
+        e.shiftKey,
+      )
+    }
   }
   el.onpointercancel = () => (drag = null)
   el.onpointerleave = () => {
@@ -406,8 +569,13 @@ export function createAtlas(el, onClick) {
       resize()
       focus(home)
     },
-    update(s, selected, moving, targets, water) {
-      view = { s, selected, moving, targets, water }
+    pan(dx, dy) {
+      x += (dx * 85) / k
+      y += (dy * 85) / k
+      request()
+    },
+    update(s, selected, moving, targets, water, ids) {
+      view = { s, selected, moving, targets, water, ids }
       request()
     },
     zoom,

@@ -49,20 +49,27 @@
       <footer>
         <span><b class="online"></b> 服务器在线</span>
         <div></div>
-        V 3.0.0
+        V 4.0.0
       </footer>
     </section>
     <section id="game" hidden>
-      <header>
-        <div class="logo"><span class="insignia" aria-hidden="true"></span>村口雄心</div>
+      <div id="top">
         <button id="nation" data-act="focus" class="flat"></button>
-        <div id="resources"></div>
-        <div id="clock"></div>
-        <button class="flat menu" data-act="menu" title="战局菜单" aria-label="战局菜单">
-          <i data-icon="menu"></i>
-        </button>
-      </header>
+        <div id="economy"></div>
+        <div id="timer"></div>
+        <button data-act="menu" title="战局菜单"><i data-icon="menu"></i></button>
+      </div>
+      <div id="tabs">
+        <button data-view="law"><i data-icon="users"></i>动员</button>
+        <button data-view="diplomacy"><i data-icon="map"></i>外交</button>
+        <nav id="departments"></nav>
+        <button data-view="training"><i data-icon="recruit"></i>征募与部署</button>
+        <button data-act="logs"><i data-icon="log"></i>战报</button>
+        <button data-act="save"><i data-icon="save"></i>存档</button>
+        <button data-act="lobby" id="lobbyCode"></button>
+      </div>
       <main>
+        <div id="drawer" hidden></div>
         <section id="atlas">
           <canvas id="map"></canvas><canvas id="mini" aria-label="小地图" title="点击快速定位"></canvas>
           <nav id="layers" class="plate">
@@ -71,7 +78,7 @@
             <button data-layer="2"><i data-icon="army"></i>兵力</button>
             <button data-layer="3"><i data-icon="anchor"></i>海区</button>
           </nav>
-          <div id="room" class="plate"></div>
+          <div id="alerts"></div>
           <div id="tools" class="plate">
             <button data-act="zoomIn" title="放大" aria-label="放大"><i data-icon="plus"></i></button>
             <button data-act="zoomOut" title="缩小" aria-label="缩小"><i data-icon="minus"></i></button>
@@ -80,16 +87,8 @@
           <span id="tooltip" hidden></span>
           <div id="notice" hidden></div>
         </section>
-        <aside>
-          <nav id="departments" class="bar"></nav>
-          <div id="info"></div>
-          <div id="journal"></div>
-          <div class="bottom">
-            <button data-act="save"><i data-icon="save"></i>保存战局</button
-            ><button data-act="lobby"><i data-icon="users"></i>联机大厅</button>
-          </div>
-        </aside>
       </main>
+      <div id="armies"></div>
     </section>
     <dialog id="modal"></dialog>
     <div id="toast" hidden></div>

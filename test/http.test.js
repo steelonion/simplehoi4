@@ -50,12 +50,27 @@ test('真实 HTTP 会话：管理员发放账号，32 人同局，第 33 人被�
   await clients[1]('speed', { code, speed: 1 }, 400)
   const views = await Promise.all(clients.map((c) => c('poll', { code })))
   assert.equal(views.length, 32)
-  for (const v of views) assert.ok(v.seats.every(Boolean))
+  for (const [i, v] of views.entries()) {
+    assert.ok(v.seats.every(Boolean))
+    assert.equal(i, v.seat)
+  }
+  assert.deepEqual(await admin('poll', { code, revision: views[0].revision }), {})
   const from = views[0].state.cells.findIndex((c) => c.owner === 0)
-  await clients[1]('order', { code, actor: 0, order: { type: 'recruit', from } }, 400)
-  await admin('order', { code, order: { type: 'recruit', from } })
+  await clients[1](
+    'order',
+    {
+      code,
+      actor: 0,
+      order: { type: 'train', template: 1, at: from, parallel: 1, batches: 1, auto: true, priority: 1 },
+    },
+    400,
+  )
+  await admin('order', {
+    code,
+    order: { type: 'train', template: 1, at: from, parallel: 1, batches: 1, auto: true, priority: 1 },
+  })
   const save = await clients[1]('save', { code })
-  assert.equal(save.state.orders.length, 1)
+  assert.equal(save.state.players[0].queue.length, 1)
   assert.equal(save.seat, 1)
   assert.ok(!JSON.stringify(save).includes('指挥官'))
   await clients[1]('create', { save: { ...save, version: save.version - 1 } }, 400)

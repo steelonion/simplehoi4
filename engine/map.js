@@ -18,6 +18,7 @@ export const nations =
 export const terrain = ['平原', '森林', '山地', '丘陵']
 export const defense = [0, 15, 35, 20]
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+export const terrainDefense = (r) => defense[r.type] + (r.vp > 1 ? 15 : 0)
 const capitals =
   '白石城 赤峰城 索伦堡 金穗城 蓝港 诺森堡 卡斯城 洛恩 海雾城 星沙堡 巴伦城 昆塔 维克 夏尔城 蒙特 达曼 海角 银松城 迦南 塞林 守望堡 森海 丹泽 灰山 莱希 蓝湾 克林 瀚沙 霜月 新维尔 米拉 北陆'.split(
     ' ',
@@ -237,8 +238,81 @@ export function generate(seed, count) {
         p.name = (across.length ? '近海' : '远洋') + ' ' + String(p.id + 1).padStart(4, '0')
       }
     }
-    if (assign(land, groups, count, rng))
+    if (assign(land, groups, count, rng)) {
+      geography(land, rng)
       return { land, water, width, height, step, continents: groups.length }
+    }
   }
   throw Error('地图生成失败，请换一个种子')
+}
+
+// A state is a connected group of provinces within one country's initial borders.
+function geography(land, rng) {
+  for (const root of land) {
+    if (root.state !== undefined) continue
+    const group = [root]
+    root.state = root.id
+    for (const p of group)
+      for (const i of p.links) {
+        const q = land[i]
+        if (q.home === root.home && q.state === undefined && group.length < 8) {
+          q.state = root.id
+          group.push(q)
+        }
+      }
+  }
+  for (const p of land) {
+    p.rivers = []
+    p.vp = p.capital !== undefined ? 20 : p.id === p.state ? 4 : 1
+    if (p.capital === undefined && p.links.some((i) => land[i].type === 2) && rng() < 0.28) p.type = 2
+    p.population = (p.capital !== undefined ? 2800 : p.vp === 4 ? 480 : 85) + Math.floor(rng() * 190)
+    p.population *= 1000
+  }
+  rivers(land, rng)
+}
+
+// Trace waterways along shared polygon edges. Each upstream vertex points
+// to a downstream neighbor discovered by a flood from the coast.
+function rivers(land, rng) {
+  const nodes = new Map(),
+    queue = []
+  function vertex([x, y]) {
+    const key = Math.round(x * 1000) + ',' + Math.round(y * 1000)
+    if (!nodes.has(key)) nodes.set(key, { edges: [], distance: Infinity })
+    return nodes.get(key)
+  }
+  for (const p of land)
+    for (const [i, v] of p.poly.entries()) {
+      const j = v[2],
+        a = vertex(p.poly.at(i - 1)),
+        b = vertex(v)
+      if (j < 0) {
+        for (const n of [a, b])
+          if (n.distance !== 0) {
+            n.distance = 0
+            queue.push(n)
+          }
+      } else if (p.id < j) {
+        a.edges.push({ node: b, left: p, right: land[j] })
+        b.edges.push({ node: a, left: p, right: land[j] })
+      }
+    }
+  for (const n of queue)
+    for (const edge of n.edges) {
+      if (edge.node.distance !== Infinity) continue
+      edge.node.distance = n.distance + 1
+      edge.node.down = { ...edge, node: n }
+      queue.push(edge.node)
+    }
+  for (const p of land)
+    if (p.type === 2 && !p.coast && rng() < 0.2) {
+      let node = vertex(p.poly[0])
+      while (node.down) {
+        const { left, right } = node.down
+        if (left.rivers.includes(right.id)) break
+        left.rivers.push(right.id)
+        right.rivers.push(left.id)
+        node = node.down.node
+      }
+    }
 }

@@ -1,13 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { newGame, advance, command, attackValue, stats, strength } from '../engine/game.js'
-import { cohorts, ledger, sum, tech, basic, artillery, armor, layout, design } from '../engine/forces.js'
+import { newGame, advance, command } from '../engine/game.js'
+import { ledger, tech, armor, layout, design } from '../engine/forces.js'
 import { control, landingTargets, crossingDays } from '../engine/theater.js'
 import { loadSave, SAVE_VERSION } from '../server/saves.js'
-import { stepRoom } from '../server/rooms.js'
+import { population, spec } from '../engine/mobilization.js'
+import { war, score, relation } from '../engine/diplomacy.js'
+import { battleInfo } from '../engine/combat.js'
 
 const tick = (game, n) => {
-  for (let i = 0; i < n; i++) advance(game)
+  for (let i = 0; i < n * 24; i++) advance(game)
 }
 const serialize = (game) =>
   JSON.parse(JSON.stringify({ version: SAVE_VERSION, seat: 0, state: game.state }))
@@ -30,7 +32,7 @@ test('工厂不能超配，产能保留余数，前置科技和研究槽生效',
     assert.throws(() => send(g, { type: 'production', lines }))
   }
   assert.throws(() => send(g, { type: 'research', project: 'armor' }))
-  assert.throws(() => send(g, { type: 'template', template: armor }))
+  assert.throws(() => send(g, { type: 'template', key: armor, name: '装甲师', priority: 1 }))
   assert.deepEqual(p, before)
   send(g, { type: 'production', lines: { ...empty(), gun: 1 } })
   send(g, { type: 'research', project: 'tools' })
@@ -46,98 +48,8 @@ test('工厂不能超配，产能保留余数，前置科技和研究槽生效',
   send(g, { type: 'production', lines: { ...empty(), tank: 2 } })
   tick(g, 6)
   assert.equal(p.stock.tank, 6)
-  send(g, { type: 'template', template: armor })
-  assert.equal(s.players[0].template, armor)
-})
-
-test('锁定征兵时的模板，消耗装备，混编师独立行军且改变实际战力', () => {
-  const { g, p, s, capital, from } = setup()
-  const to = capital.links.find((i) => s.cells[i].owner === 0)
-  const before = s.cells[to].troops
-  send(g, { type: 'template', template: artillery })
-  send(g, { type: 'recruit', from })
-  assert.equal(p.stock.gun, 3)
-  assert.equal(p.stock.rifle, 27)
-  const resources = structuredClone(p)
-  assert.throws(() => send(g, { type: 'recruit', from: to }))
-  assert.deepEqual(p, resources)
-  send(g, { type: 'template', template: basic })
-  tick(g, 2)
-  assert.deepEqual(cohorts(s.cells[from]), { [basic]: 12, [artillery]: 3 })
-  assert.throws(() => send(g, { type: 'move', from, to, template: artillery, amount: 4 }))
-  send(g, { type: 'move', from, to, template: artillery, amount: 2 })
-  assert.equal(attackValue(s, s.orders[0], g.map.land[to]), 4.2)
-  assert.deepEqual(cohorts(s.cells[from]), { [basic]: 12, [artillery]: 1 })
-  const clone = loadSave(serialize(g))
-  tick(g, 3)
-  tick(clone, 3)
-  assert.deepEqual(g, clone)
-  assert.deepEqual(cohorts(s.cells[to]), { [basic]: before, [artillery]: 2 })
-  assert.ok(strength(s.cells[to], g.map.land[to], s) > before + 2)
-})
-
-test('航空支援、争夺制空、战略轰炸与失去产能', () => {
-  const { g, p, s } = setup()
-  const t = g.map.land.find((r) => r.capital === 1)
-  const c = s.cells[t.id],
-    foe = s.players[1]
-  const attack = { actor: 0, amount: 5, to: t.id, units: {} }
-  send(g, { type: 'air', to: t.id, mode: 'support' })
-  assert.equal(attackValue(s, attack, t), 6)
-  command(g, 1, { type: 'air', to: t.id, mode: 'support' })
-  assert.equal(control(s, t.id, false), null)
-  assert.equal(attackValue(s, attack, t), 5)
-  tick(g, 2)
-  assert.equal(p.stock.fighter, 3)
-  assert.equal(foe.stock.fighter, 3)
-  command(g, 1, { type: 'air', to: null })
-  const industry = stats(s, 1).industry
-  command(g, 1, { type: 'production', lines: { ...empty(), rifle: industry } })
-  send(g, { type: 'air', to: t.id, mode: 'bomb' })
-  tick(g, 1)
-  assert.equal(c.factories, 2)
-  assert.equal(sum(foe.lines), industry - 1)
-  assert.throws(() => send(g, { type: 'air', to: 99999, mode: 'bomb' }))
-})
-
-test('登陆受制海权与运输船限制，海战失去优势则折返', () => {
-  const g = newGame('登陆', 2),
-    { map, state: s } = g,
-    p = s.players[0]
-  const coasts = map.land.filter((r) => r.coast)
-  const a = coasts.find((r) => r.home === 0),
-    b = coasts.find((r) => r.home === 1 && !r.links.includes(a.id))
-  const from = a.id,
-    to = b.id,
-    zone = b.waters[0]
-  s.cells[from].troops = 15
-  s.cells[to].troops = 1
-  const move = { type: 'move', from, to, amount: 6, landing: true }
-  assert.throws(() => send(g, move))
-  send(g, { type: 'fleet', zone })
-  assert.ok(landingTargets(s, map, 0, from).some((r) => r.id === to))
-  assert.throws(() => send(g, { ...move, amount: 9 }))
-  send(g, move)
-  assert.equal(p.stock.transport, 1)
-  const clone = loadSave(serialize(g))
-  const route = s.orders[0].route
-  assert.ok(a.waters.includes(route[0]))
-  assert.equal(route.at(-1), zone)
-  for (let i = 1; i < route.length; i++) assert.ok(map.water[route[i - 1]].links.includes(route[i]))
-  const corrupted = serialize(g)
-  corrupted.state.orders[0].route.splice(1, 0, route[0])
-  assert.throws(() => loadSave(corrupted))
-  const days = crossingDays(route)
-  assert.equal(days, 4 + Math.floor((route.length - 1) / 6))
-  assert.equal(days, s.orders[0].due)
-  tick(clone, days)
-  assert.equal(clone.state.cells[to].owner, 0)
-  command(g, 1, { type: 'fleet', zone })
-  tick(g, 4)
-  assert.equal(p.stock.escort, 1)
-  tick(g, days - 4)
-  assert.equal(s.cells[from].troops, 15)
-  assert.equal(s.cells[to].owner, 1)
+  send(g, { type: 'template', key: armor, name: '装甲师', priority: 1 })
+  assert.equal(s.players[0].templates.at(-1).key, armor)
 })
 
 test('只接受当前存档格式，拒绝缺失或不匹配的版本号', () => {
@@ -147,86 +59,271 @@ test('只接受当前存档格式，拒绝缺失或不匹配的版本号', () =>
   }
 })
 
-test('存档必须包含完整的编制、科技、任务与装备数据', () => {
-  const { g, from, capital } = setup()
-  send(g, { type: 'recruit', from })
-  send(g, { type: 'move', from, to: capital.links[0], amount: 3 })
-  assert.deepEqual(loadSave(serialize(g)), g)
-  for (const mutate of [
-    (s) => delete s.players[0].tech,
-    (s) => delete s.cells[from].units,
-    (s) => delete s.orders[0].template,
-    (s) => delete s.orders[1].units,
-    (s) => delete s.orders[1].landing,
-    (s) => (s.cells[from].units = { [artillery]: 1000 }),
-    (s) => (s.players[0].stock.rifle = -1),
-    (s) => (s.players[0].tech = ['armor']),
-    (s) => (s.players[0].air = { target: 5000, mode: 'bomb' }),
-    (s) => (s.orders[1].units = { [armor]: 1 }),
-    (s) => (s.players[0].lines.gun = 200),
-  ]) {
-    const invalid = serialize(g)
-    mutate(invalid.state)
-    assert.throws(() => loadSave(invalid))
-  }
+test('征兵上限由地块人口决定，逐日动员、自然增长、伤亡及非核心折算', () => {
+  const { g, p, s, from } = setup()
+  const pop = () => population(s, g.map, 0)
+  const before = pop(),
+    n = s.cells[from].population
+  assert.equal(before.limit, Math.floor(before.total * 0.025))
+  send(g, { type: 'law', law: 4 })
+  assert.equal(pop().pool, before.pool)
+  tick(g, 1)
+  assert.ok(s.cells[from].population > n)
+  assert.ok(pop().pool > before.pool && pop().pool < pop().limit)
+  const limit = pop().limit
+  p.dead += 1000
+  assert.equal(pop().limit, limit - 1000)
+  const c = s.cells.find((c) => c.owner === 1),
+    was = pop().limit
+  c.owner = 0
+  assert.ok(pop().limit - was < c.population * 0.01)
+  tick(g, 1)
+  assert.ok(c.compliance > 0 && pop().garrison > 0)
 })
-
-test('32 席混合对局中 AI 使用独立生产、科研、空军与舰队指令，存档可继续推进', () => {
-  const game = newGame('远征', 32),
-    room = { game, seats: Array(32).fill(null), speed: 1, revision: 1 }
-  room.seats[0] = '真人'
-  for (let i = 0; i < 12; i++) {
-    stepRoom(room)
-    assert.deepEqual(loadSave(serialize(game)), game)
-  }
-  const ai = game.state.players.slice(1)
-  assert.ok(ai.some((p) => p.tech.length))
-  assert.ok(ai.some((p) => p.air !== null))
-  assert.ok(ai.some((p) => p.fleet !== null))
-  assert.ok(ai.some((p) => p.stock.gun !== 9))
-  assert.ok(ai.some((p) => p.template === artillery))
-  assert.deepEqual(game.state.players[0].tech, [])
-})
-
-test('编制槽位限制、支援连效果、训练周期与山地作战加成', () => {
+test('不同模板并行训练、暂停、提前部署、优先级、撤销返还和自动重复', () => {
   const { g, s, p, from } = setup()
-  for (const template of [
+  const train = (template, auto) =>
+    send(g, { type: 'train', at: from, template, parallel: 2, batches: 2, priority: 1, auto })
+  train(1, true)
+  train(2, false)
+  const [a, b] = p.queue
+  const action = (q, action) => send(g, { type: 'queue', id: q.id, action })
+  assert.throws(() => action(a, 'deploy'))
+  action(a, 'pause')
+  action(b, 'priority')
+  assert.equal(b.priority, 2)
+  tick(g, 4)
+  assert.equal(a.recruits[0].men, 0)
+  assert.ok(b.recruits[0].progress >= 20)
+  action(b, 'deploy')
+  assert.equal(s.divisions.at(-1).template, 2)
+  assert.ok(s.divisions.at(-1).org < 100)
+  action(a, 'pause')
+  tick(g, 4)
+  const before = p.stock.gun,
+    men = population(s, g.map, 0).available
+  action(b, 'cancel')
+  assert.equal(p.stock.gun, before + 4)
+  assert.ok(population(s, g.map, 0).available > men)
+  tick(g, 18)
+  assert.equal(p.queue.length, 0)
+  assert.equal(p.serial, 21)
+  assert.deepEqual(loadSave(serialize(g)), g)
+})
+test('兵种分类、支援连唯一、经验消耗、现役换装和转编', () => {
+  const { g, s, p } = setup()
+  for (const key of [
     layout('II'),
-    layout('AAA'),
     layout('III', 'EE'),
     layout('IIE'),
-    layout('III', 'I'),
+    layout('IIC'),
+    layout('III--TT'),
     layout('I'.repeat(26)),
-    layout('IIT'),
+  ])
+    assert.throws(() => send(g, { type: 'template', name: '新师', key, priority: 1 }))
+  const key = layout('I'.repeat(25), 'ERLHG')
+  assert.equal(design(key).count, 25)
+  assert.equal(design(key).support, 5)
+  send(g, { type: 'template', template: 1, name: '新步兵师', priority: 2, key: layout('IIII', 'E') })
+  assert.ok(p.xp < 30)
+  const u = s.divisions[0]
+  assert.ok(u.men < spec(s, u).people)
+  tick(g, 5)
+  assert.equal(u.men, spec(s, u).people)
+  send(g, { type: 'convert', template: 2, ids: [u.id] })
+  assert.equal(u.template, 2)
+  assert.throws(() => send(g, { type: 'deleteTemplate', template: 2 }))
+  send(g, { type: 'deleteTemplate', template: 3 })
+  assert.equal(p.templates.length, 2)
+})
+test('外交目标、同盟参战、空战、轰炸、停战保护和撤销攻击', () => {
+  const { g, s, p } = setup()
+  const t = g.map.land.find((r) => r.capital === 1)
+  const attack = { type: 'air', mode: 'bomb', to: t.id }
+  assert.throws(() => send(g, attack))
+  assert.throws(() => send(g, { type: 'declare', target: 1 }))
+  send(g, { type: 'found', name: '北境' })
+  send(g, { type: 'invite', target: 2 })
+  command(g, 2, { type: 'joinAlliance', target: 0 })
+  assert.throws(() => send(g, { type: 'justify', target: 2 }))
+  send(g, { type: 'justify', target: 1 })
+  tick(g, 5)
+  send(g, { type: 'declare', target: 1 })
+  command(g, 2, { type: 'joinWar', target: 1 })
+  send(g, attack)
+  tick(g, 1)
+  assert.equal(s.cells[t.id].factories, 2)
+  command(g, 1, { type: 'air', mode: 'support', to: t.id })
+  assert.equal(control(s, t.id, false), null)
+  tick(g, 2)
+  assert.equal(p.stock.fighter, 3)
+  const offer = { type: 'offer', target: 1, claims: [], reparations: 0 }
+  assert.throws(() => send(g, { ...offer, reparations: 100 }))
+  send(g, offer)
+  command(g, 1, { type: 'reject', target: 0 })
+  send(g, offer)
+  assert.throws(() => send(g, { type: 'accept', target: 1 }))
+  command(g, 1, { type: 'accept', target: 0 })
+  assert.equal(war(s, 0, 1), null)
+  assert.ok(war(s, 2, 1))
+  assert.equal(p.air, null)
+  assert.throws(() => send(g, { type: 'justify', target: 1 }))
+  assert.equal(relation(s, 0, 1).until, s.day + 30)
+})
+test('海格寻路、运输船与登陆制海权、存档拒绝伪造航线', () => {
+  const g = newGame('登陆', 2),
+    s = g.state,
+    p = s.players[0],
+    u = s.divisions[0]
+  const t = g.map.land.find((r) => r.home === 1 && r.coast),
+    zone = t.waters[0]
+  send(g, { type: 'justify', target: 1 })
+  tick(g, 5)
+  send(g, { type: 'declare', target: 1 })
+  const move = { type: 'move', to: t.id, ids: [u.id], landing: true }
+  assert.throws(() => send(g, move))
+  send(g, { type: 'fleet', zone })
+  assert.ok(landingTargets(s, g.map, 0, u.at).includes(t))
+  send(g, move)
+  assert.equal(p.stock.transport, 3)
+  assert.equal(u.sea.at(-1), zone)
+  const days = crossingDays(u.sea)
+  const clone = loadSave(serialize(g))
+  tick(clone, days)
+  assert.equal(clone.state.divisions[0].at, t.id)
+  const file = serialize(g)
+  file.state.divisions[0].sea.push(zone)
+  assert.throws(() => loadSave(file))
+  command(g, 1, { type: 'fleet', zone })
+  tick(g, days)
+  assert.equal(u.path.length, 0)
+  assert.notEqual(u.at, t.id)
+})
+test('战宽限制、预备队、持续伤亡、占领与会议赔款', () => {
+  const { g, s } = setup()
+  const a = g.map.land.find((r) => r.links.some((i) => s.cells[i].owner !== r.home))
+  const to = a.links.find((i) => s.cells[i].owner !== a.home)
+  const id = a.home,
+    target = s.cells[to].owner
+  const cmd = (o) => command(g, id, o)
+  cmd({ type: 'justify', target })
+  tick(g, 5)
+  cmd({ type: 'declare', target })
+  const units = s.divisions.filter((u) => u.owner === id)
+  for (const u of units) u.at = a.id
+  const defender = s.divisions.find((u) => u.owner === target)
+  defender.at = to
+  cmd({ type: 'move', ids: units.map((u) => u.id), to })
+  for (let i = 0; i < 48 && !s.battles.length; i++) advance(g)
+  const b = s.battles[0],
+    info = battleInfo(s, g.map, b)
+  assert.ok(info.attack.reserve.length > 0 && info.attack.used <= info.width)
+  assert.deepEqual(loadSave(serialize(g)), g)
+  tick(g, 5)
+  assert.ok(s.players[target].dead > 0)
+  assert.equal(s.cells[to].owner, id)
+  assert.ok(score(s, g.map, id, target) > 0)
+  cmd({ type: 'offer', target, claims: [to], reparations: 0 })
+  command(g, target, { type: 'accept', target: id })
+  assert.equal(s.cells[to].owner, id)
+  assert.equal(war(s, id, target), null)
+})
+test('拒绝不完整的训练队列、装备、科研、外交和重复番号 ID', () => {
+  const { g, from } = setup()
+  send(g, { type: 'train', template: 1, at: from, parallel: 1, batches: 1, auto: true, priority: 1 })
+  for (const mutate of [
+    (s) => delete s.players[0].tech,
+    (s) => (s.divisions[0].id = s.divisions[1].id),
+    (s) => (s.divisions[0].gear.gun = -1),
+    (s) => (s.players[0].lines.rifle = 100),
+    (s) => (s.players[0].queue[0].template = 999),
+    (s) => (s.players[0].tech = ['armor']),
+    (s) => delete s.relations,
+    (s) => (s.players[0].air = { mode: 'bomb', target: 99999 }),
   ]) {
-    assert.throws(() => send(g, { type: 'template', template }))
+    const file = serialize(g)
+    mutate(file.state)
+    assert.throws(() => loadSave(file))
   }
-  assert.equal(p.template, basic)
-  const full = layout('I'.repeat(25), 'ERLHG')
-  send(g, { type: 'template', template: full })
-  const d = design(full)
-  assert.equal(d.count, 25)
-  assert.equal(d.support, 5)
-  assert.equal(d.width, 50)
-  assert.equal(d.days, 6)
-  assert.equal(d.people, 65)
-  assert.equal(d.supply, 199)
-  assert.deepEqual(d.needs, { rifle: 90, gun: 3, tank: 0 })
-  assert.throws(() => send(g, { type: 'recruit', from }))
-  p.stock.rifle = 90
-  send(g, { type: 'recruit', from })
-  assert.equal(p.people, 128 - d.people)
-  assert.equal(p.supply, 360 - d.supply)
-  assert.equal(p.stock.rifle, 0)
-  send(g, { type: 'template', template: basic })
-  const copy = loadSave(serialize(g))
-  tick(copy, 5)
-  assert.equal(copy.state.cells[from].troops, 12)
-  tick(copy, 1)
-  assert.equal(cohorts(copy.state.cells[from])[full], 3)
-  const units = { [layout('MMM')]: 3 }
-  const order = { amount: 3, actor: 0, to: from, units }
-  assert.ok(
-    Math.abs(attackValue(s, order, { type: 2 }) - attackValue(s, order, { type: 0 }) - 1.5) < 1e-8,
+})
+
+test('两个方向的进攻增加战宽，失去退路的守军覆灭，和平会议实际返还领土并支付赔款', () => {
+  const { g, s, p } = setup()
+  send(g, { type: 'justify', target: 1 })
+  tick(g, 5)
+  send(g, { type: 'declare', target: 1 })
+  const r = g.map.land.find(
+    (r) =>
+      r.home === 1 &&
+      r.links.length >= 2 &&
+      r.links.every((i) => s.cells[i].owner === 1) &&
+      !s.divisions.some((u) => r.links.includes(u.at) || u.at === r.id),
   )
+  for (const i of r.links) s.cells[i].owner = 0
+  const attackers = s.divisions.filter((u) => u.owner === 0).slice(0, 4)
+  attackers.forEach((u, i) => (u.at = r.links[i % 2]))
+  const foe = s.divisions.find((u) => u.owner === 1)
+  foe.at = r.id
+  send(g, { type: 'move', to: r.id, ids: attackers.map((u) => u.id) })
+  for (const u of attackers) u.eta = 24 * s.day + 1
+  advance(g)
+  const info = battleInfo(s, g.map, s.battles[0])
+  assert.equal(info.directions, 2)
+  assert.equal(info.width, [36, 28, 20, 26][r.type] + 10)
+  foe.org = 1
+  for (let i = 0; i < 6; i++) advance(g)
+  assert.ok(!s.divisions.includes(foe))
+  assert.equal(war(s, 0, 1).kills[0], 1)
+  assert.equal(s.cells[r.id].owner, 0)
+  const supply = p.supply
+  send(g, { type: 'offer', target: 1, claims: [], reparations: 10 })
+  assert.deepEqual(loadSave(serialize(g)), g)
+  command(g, 1, { type: 'accept', target: 0 })
+  assert.equal(p.supply, supply + 10)
+  assert.equal(s.cells[r.id].owner, 1)
+  assert.ok(s.divisions.every((u) => s.cells[u.at].owner === u.owner))
+  assert.deepEqual(loadSave(serialize(g)), g)
+})
+
+test('缺装时高优先级训练优先领取，暂停与取消不会丢失或复制装备和补给', () => {
+  const { g, s, p, from } = setup()
+  send(g, { type: 'production', lines: empty() })
+  p.stock.rifle = 1
+  for (const priority of [0, 2])
+    send(g, { type: 'train', template: 1, at: from, parallel: 1, batches: 1, auto: false, priority })
+  const supply = p.supply
+  tick(g, 1)
+  assert.deepEqual(
+    p.queue.map((q) => q.recruits[0].gear.rifle),
+    [0, 1],
+  )
+  assert.equal(p.queue[0].recruits[0].progress, 0)
+  for (const q of [...p.queue]) send(g, { type: 'queue', id: q.id, action: 'cancel' })
+  assert.equal(p.stock.rifle, 1)
+  assert.equal(p.supply, supply + 14)
+  assert.equal(population(s, g.map, 0).training, 0)
+})
+
+test('置于停战保护的双方无法继续陆战和空袭，30 天后可重新准备目标', () => {
+  const { g, s } = setup()
+  const r = g.map.land.find((r) => r.links.some((i) => s.cells[i].owner !== r.home))
+  const id = r.home,
+    to = r.links.find((i) => s.cells[i].owner !== id),
+    target = s.cells[to].owner
+  const u = s.divisions.find((u) => u.owner === id)
+  u.at = r.id
+  const cmd = (o) => command(g, id, o)
+  cmd({ type: 'justify', target })
+  tick(g, 5)
+  cmd({ type: 'declare', target })
+  cmd({ type: 'move', to, ids: [u.id] })
+  cmd({ type: 'air', mode: 'bomb', to })
+  cmd({ type: 'offer', target, claims: [], reparations: 0 })
+  command(g, target, { type: 'accept', target: id })
+  assert.deepEqual(u.path, [])
+  assert.equal(s.players[id].air, null)
+  assert.throws(() => cmd({ type: 'move', to, ids: [u.id] }))
+  tick(g, 30)
+  cmd({ type: 'justify', target })
+  assert.equal(s.players[id].goal.target, target)
 })
