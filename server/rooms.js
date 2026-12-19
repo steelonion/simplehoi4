@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { check, command, newGame, advance } from '../engine/game.js'
+import { check, command, newGame, advance, RuleError } from '../engine/game.js'
 import { decide } from '../controllers/strategist.js'
 import { loadSave } from './saves.js'
 
@@ -10,7 +10,15 @@ export function stepRoom(room) {
   const snapshot = structuredClone(game)
   for (const [id, name] of seats.entries())
     if (!name) {
-      for (const order of decide(snapshot, id)) command(game, id, order)
+      for (const order of decide(snapshot, id)) {
+        // A prior fleet deployment may have changed control after observation.
+        // Reject stale orders exactly as we do for remote clients.
+        try {
+          command(game, id, order)
+        } catch (error) {
+          if (!(error instanceof RuleError)) throw error
+        }
+      }
     }
   advance(game)
   if (game.state.winner !== null) room.speed = 0
@@ -88,7 +96,7 @@ export function createRooms() {
         room.revision++
         return {}
       case 'save':
-        return { version: 1, seat: actor, state: game.state }
+        return { version: 2, seat: actor, state: game.state }
       default:
         throw Error('未知操作')
     }

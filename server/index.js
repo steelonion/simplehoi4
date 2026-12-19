@@ -34,7 +34,9 @@ export async function makeServer(dir = root + 'data', initial = process.env.ADMI
       const path = req.url.split('?')[0]
       if (req.method === 'GET') {
         const file = path === '/' ? '/index.html' : path
-        if (!/^\/(?:[a-z]+\.(?:js|html|css|png|svg)|engine\/(?:map|game)\.js)$/.test(file))
+        if (
+          !/^\/(?:[a-z]+\.(?:js|html|css|png|svg)|engine\/(?:map|game|forces|theater)\.js)$/.test(file)
+        )
           return json({}, 404)
         const body = await readFile(root + (file.startsWith('/engine/') ? '' : 'public') + file).catch(
           () => null,
@@ -55,7 +57,7 @@ export async function makeServer(dir = root + 'data', initial = process.env.ADMI
       req.setEncoding('utf8')
       for await (const chunk of req) {
         raw += chunk
-        check(raw.length <= 250000, '请求内容过大')
+        check(raw.length <= 1000000, '请求内容过大')
       }
       const data = JSON.parse(raw)
       const token = req.headers.cookie?.match(/(?:^|;\s*)ember=([a-f0-9]{64})(?:;|$)/)?.[1]

@@ -65,7 +65,7 @@ test('行军、攻占、取消敌方生产、文件恢复与确定性推进', ()
   const amount = Math.floor(strength(cell, game.map.land[to])) + 1
   game.state.cells[p.id].troops = amount + 1
   command(game, p.home, { type: 'move', from: p.id, to, amount })
-  const file = JSON.parse(JSON.stringify({ version: 1, state: game.state, seat: p.home }))
+  const file = JSON.parse(JSON.stringify({ version: 2, state: game.state, seat: p.home }))
   const restored = loadSave(file)
   assert.deepEqual(game, restored)
   for (let i = 0; i < 6; i++) {
@@ -77,7 +77,7 @@ test('行军、攻占、取消敌方生产、文件恢复与确定性推进', ()
   assert.equal(cell.factories, 0)
   file.state.orders[1].to = p.id
   assert.throws(() => loadSave(file))
-  assert.throws(() => loadSave({ ...file, version: 2 }))
+  assert.throws(() => loadSave({ ...file, version: 3 }))
 })
 
 test('32 阵营全 AI 通过公共指令接口完成战役，终局冻结', () => {

@@ -1110,3 +1110,261 @@ dialog p:last-child {
     letter-spacing: 0;
   }
 }
+.bar {
+  display: flex;
+  align-items: stretch;
+  background: #0d1616;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.bar button {
+  position: relative;
+  flex: 1;
+  gap: 4px;
+  color: #e1d8c0;
+  flex-direction: column;
+  min-height: 62px;
+  font-size: 13px;
+  letter-spacing: 1px;
+  padding: 5px 0;
+  border-radius: 0;
+}
+.bar button + button {
+  border-left: 1px solid #c7b7851f;
+}
+.bar button.active {
+  box-shadow: inset 0 -2px var(--gold);
+}
+.idle:after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  top: 10px;
+  right: 18%;
+  border-radius: 50%;
+  background: #f6ca79;
+}
+dialog:has(#command) {
+  width: min(560px, 96vw);
+}
+dialog:has(#command) section {
+  padding: 0;
+}
+#command fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 20px 24px 24px;
+}
+#command h3 {
+  margin: 15px 0 10px;
+}
+#command h3:first-child {
+  margin-top: 0;
+}
+#command p {
+  font-size: 13px;
+}
+#command .row {
+  min-height: 41px;
+}
+.brief,
+#preview {
+  padding: 12px 14px;
+  background: #d0ac6310;
+  border: 1px solid var(--border);
+  color: var(--gold);
+}
+.brief {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+#preview {
+  margin-top: 10px;
+  line-height: 1.9;
+}
+.line {
+  display: grid;
+  grid-template-columns: 1.3fr 0.6fr 0.8fr 120px;
+  align-items: center;
+  min-height: 52px;
+  gap: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.line strong {
+  font-size: 17px;
+  font-weight: 400;
+}
+.line small {
+  display: block;
+}
+.line.head {
+  font-size: 12px;
+  color: var(--muted);
+  min-height: 40px;
+}
+.line.head span:last-child {
+  text-align: center;
+}
+.stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.stepper button,
+.presets button {
+  min-height: 32px;
+  padding: 0 8px;
+}
+.stepper svg {
+  width: 14px;
+  height: 14px;
+}
+.stepper input {
+  width: 49px;
+  height: 32px;
+  background: none;
+  border: 0;
+  margin: 0;
+  text-align: center;
+  padding: 0;
+  appearance: textfield;
+  font:
+    17px Georgia,
+    serif;
+}
+.stepper input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.designer,
+.branches,
+.presets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.presets {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-bottom: 12px;
+}
+.branches button {
+  display: block;
+  text-align: left;
+  padding: 12px 14px;
+}
+.branches button span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  color: var(--gold);
+  margin-bottom: 3px;
+}
+.branches button.studied {
+  background: #354f3c4a;
+  opacity: 1;
+}
+.branches .studied small {
+  color: #a4d399;
+}
+#moveForm select {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  height: 42px;
+  color: var(--light);
+  background: #121b1a;
+  border: 1px solid var(--border);
+  padding-left: 10px;
+}
+.airTag {
+  background: #08161294;
+  padding: 2px 7px;
+}
+@media (min-width: 741px) and(max-height:850px) {
+  .scene {
+    height: 125px;
+    padding: 10px 16px;
+    gap: 1px;
+  }
+  .metrics {
+    padding: 9px 0;
+  }
+  .orders,
+  #journal {
+    padding: 10px 15px;
+  }
+  .bar button {
+    min-height: 52px;
+  }
+  .orders {
+    gap: 5px;
+  }
+  #journal {
+    min-height: 98px;
+  }
+  .bottom {
+    padding: 9px;
+  }
+}
+@media (max-width: 740px) {
+  .bar button {
+    min-height: 42px;
+    flex-direction: row;
+    font-size: 12px;
+  }
+  .bar button svg {
+    width: 15px;
+  }
+  .idle:after {
+    right: 5%;
+    top: 5px;
+  }
+  .airTag {
+    display: none;
+  }
+  .line {
+    grid-template-columns: 1fr 0.5fr 0.76fr 98px;
+    font-size: 13px;
+  }
+  .stepper input {
+    width: 34px;
+  }
+  .presets button {
+    padding: 2px;
+    font-size: 12px;
+  }
+  .designer {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .branches button {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .branches button span {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  #command fieldset {
+    padding: 12px;
+  }
+  .brief {
+    font-size: 12px;
+    padding: 8px;
+  }
+}
+@media (max-width: 740px) {
+  #layers button {
+    padding: 0 5px;
+  }
+  #room button {
+    padding: 0 4px;
+  }
+  #room .online {
+    margin-right: 0;
+  }
+}

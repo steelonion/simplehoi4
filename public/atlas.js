@@ -1,3 +1,4 @@
+import { seas, sector, control } from '/engine/theater.js'
 import { random, nations, terrain } from '/engine/map.js'
 
 const colors = [
@@ -320,8 +321,8 @@ export function createAtlas(el, onClick) {
     ctx.fillStyle = '#b3c9c3a6'
     ctx.font = 'italic 18px serif'
     ctx.textAlign = 'center'
-    ctx.fillText('北   境   海', 260, 107)
-    ctx.fillText('南   星   洋', 930, 802)
+    if (layer !== 3) ctx.fillText('北   境   海', 260, 107)
+    if (layer !== 3) ctx.fillText('南   星   洋', 930, 802)
     for (const i of s.cells.keys()) {
       const fill =
         layer === 1
@@ -374,7 +375,7 @@ export function createAtlas(el, onClick) {
   const scale = () => Math.min(width / 1260, height / 955) * z
   function draw() {
     if (!view || !width) return
-    const { s, selected, moving } = view,
+    const { s, selected, moving, targets } = view,
       k = scale(),
       ratio = el.width / width
     g.setTransform(ratio, 0, 0, ratio, 0, 0)
@@ -388,10 +389,77 @@ export function createAtlas(el, onClick) {
     const current = map.land[selected]
     if (moving)
       for (const p of map.land)
-        if (!current.links.includes(p.id) && p.id !== selected) {
+        if (!(moving === 'landing' ? targets : current.links).includes(p.id) && p.id !== selected) {
           g.fillStyle = '#09121280'
           g.fill(geo.paths[p.id])
         }
+    if (moving === 'landing')
+      for (const t of targets) {
+        g.fillStyle = '#ffda6277'
+        g.fill(geo.paths[t])
+        stroke(g, geo.paths[t], '#ffe187', 3 / k)
+      }
+    if (layer === 3) {
+      const colors = ['#e6c370', '#85d8be', '#e79e80', '#8fb9ea']
+      for (const r of map.land) {
+        if (r.coast) {
+          stroke(g, geo.paths[r.id], colors[sector(r)], 2 / k)
+          g.fillStyle = colors[sector(r)] + '55'
+        } else g.fillStyle = '#12212bb0'
+        g.fill(geo.paths[r.id])
+      }
+      // Keep labels in the open water near the corners of the chart.
+      const points = [
+        [822, 70],
+        [1140, 675],
+        [355, 851],
+        [65, 265],
+      ]
+      const markerScale = Math.min(1.6, 1 / k)
+      for (const point of points) {
+        const [x, y] = point
+        const side = x > 600 ? 1 : -1,
+          vertical = y > 450 ? 1 : -1
+        for (let n = 0; n < 12; n++) {
+          const px = x + side * n * 10,
+            py = y + vertical * n * 4
+          if (px < 50 || px > 1150 || py < 36 || py > 883) break
+          point[0] = px
+          point[1] = py
+          if (
+            !map.land.some(
+              (r) =>
+                Math.abs(r.x - px) < 60 * markerScale + map.step * 0.45 &&
+                Math.abs(r.y - py) < 26 * markerScale + map.step * 0.45,
+            )
+          )
+            break
+        }
+      }
+      for (const [i, [px, py]] of points.entries()) {
+        const id = control(s, i, true)
+        g.save()
+        g.translate(px, py)
+        g.scale(markerScale, markerScale)
+        g.fillStyle = '#101917ed'
+        g.strokeStyle = colors[i]
+        g.lineWidth = 1
+        g.fillRect(-59, -24, 118, 48)
+        g.strokeRect(-59, -24, 118, 48)
+        g.font = 'bold 14px sans-serif'
+        g.fillStyle = colors[i]
+        g.textAlign = 'center'
+        g.fillText(seas[i], 0, -5)
+        g.font = '12px sans-serif'
+        g.fillStyle = '#fff0d4'
+        g.fillText(
+          id === null ? '无优势方' : nations[id] + ' · ' + s.players[id].stock.escort + ' 艘',
+          0,
+          14,
+        )
+        g.restore()
+      }
+    }
     if (hover >= 0) {
       g.fillStyle = '#fff8d32f'
       g.fill(geo.paths[hover])
@@ -464,6 +532,17 @@ export function createAtlas(el, onClick) {
         g.fillText(p.name, p.x, p.y + 26 * factor)
       }
     }
+    for (const p of s.players) {
+      if (!p.air) continue
+      const t = land[p.air.target]
+      g.font = 'bold ' + 21 / k + 'px sans-serif'
+      const label = '✈'
+      g.lineWidth = 3 / k
+      g.strokeStyle = '#18221f'
+      g.fillStyle = '#ffdc8d'
+      g.strokeText(label, t.x, t.y - 14 / k)
+      g.fillText(label, t.x, t.y - 14 / k)
+    }
     for (const o of s.orders) {
       const a = land[o.from]
       if (o.type !== 'move') {
@@ -487,7 +566,7 @@ export function createAtlas(el, onClick) {
         [d, 0],
       ])
       stroke(g, arrow, ink, 5)
-      stroke(g, arrow, '#ffecad', 2.4)
+      stroke(g, arrow, o.landing ? '#89e1ff' : '#ffecad', 2.4)
       g.restore()
     }
     g.restore()
@@ -553,7 +632,15 @@ export function createAtlas(el, onClick) {
       const p = map.land[id],
         c = view.s.cells[id]
       tip.textContent =
-        p.name + ' · ' + nations[c.owner] + ' · ' + terrain[p.type] + ' · ' + c.troops + ' 师'
+        p.name +
+        ' · ' +
+        nations[c.owner] +
+        ' · ' +
+        (p.coast ? seas[sector(p)] + ' · ' : '') +
+        terrain[p.type] +
+        ' · ' +
+        c.troops +
+        ' 师'
       tip.style.left = Math.max(2, Math.min(width - tip.offsetWidth - 6, e.offsetX + 15)) + 'px'
       tip.style.top = Math.min(height - 42, e.offsetY + 20) + 'px'
     }
@@ -584,8 +671,8 @@ export function createAtlas(el, onClick) {
       z = 1
       hover = -1
     },
-    update(s, selected, moving) {
-      view = { s, selected, moving }
+    update(s, selected, moving, targets) {
+      view = { s, selected, moving, targets }
       draw()
     },
     layer(n) {
