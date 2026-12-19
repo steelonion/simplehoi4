@@ -1,26 +1,41 @@
+import { divisionSymbol, symbolSVG } from './symbols.js'
 import {
   battalions,
   companies,
+  maxBattalions,
+  maxCompanies,
   design,
-  family,
   templateError,
-  presets,
   products,
 } from '/engine/forces.js'
 import { population, templateCost, trainingDays } from '/engine/mobilization.js'
 import { icon } from './icons.js'
 
-const catalog = { ...battalions, ...companies }
+function roster(group, size, title, limit) {
+  const rows = Object.entries(group)
+    .map(([code, d]) => {
+      const hint = d.hint || '软攻 ' + d.attack + ' · 防御 ' + d.defense
+      return `<div class="countRow" data-code="${code}">${symbolSVG(code, size)}
+      <label for="count-${code}">${d.name}<small>${hint}</small></label>
+      <div class="quantity">
+        <button type="button" data-less="${code}" aria-label="减少${d.name}">${icon('minus')}</button>
+        <input type="number" id="count-${code}" data-count="${code}" aria-label="${d.name}数量" min="0" max="${limit}" step="1" inputmode="numeric">
+        <button type="button" data-more="${code}" aria-label="增加${d.name}">${icon('plus')}</button>
+      </div>
+    </div>`
+    })
+    .join('')
+  return `<section class="rosterList"><h3>${title}<small><b id="${size}Total"></b> / ${limit}</small></h3>${rows}</section>`
+}
 export function designer() {
   return `<div class="division">
-    <div id="library"><select id="templateId" aria-label="模板库"></select><input id="designation" maxlength="20" placeholder="师模板名称"><select id="priority" aria-label="装备优先级"><option>预备役</option><option>常规</option><option>精锐</option></select><button data-clone>复制</button><button data-new>新建</button><button data-delete>删除</button></div>
-    <div id="patterns"></div>
+    <div id="library"><select id="templateId" aria-label="模板库"></select><input id="designation" maxlength="20" placeholder="师模板名称"><select id="priority" aria-label="装备优先级" title="装备优先级"><option>装备 · 低</option><option>装备 · 中</option><option>装备 · 高</option></select><button data-clone>复制</button><button data-new>新建</button><button data-delete>删除</button></div>
+    <div class="symbolPreview"><div id="platePreview" aria-live="polite"></div><div><strong id="mix"></strong><small>兵牌由作战营数量决定，仅用于显示</small></div><button data-reset>${icon('back')}还原</button></div>
     <div class="sheet">
-      <section>
-        <div class="matrixHead"><span>支援连</span><span>作战营　·　每列一个团</span></div>
-        <div id="matrix"></div>
-        <div id="palette"></div>
-      </section>
+      <div class="rosterLists">
+        ${roster(battalions, 'battalion', '作战营', maxBattalions)}
+        ${roster(companies, 'company', '支援连', maxCompanies)}
+      </div>
       <section class="data">
         <h3>师级数据 <small>与原模板比较</small></h3>
         <div id="comparison"></div>
@@ -36,15 +51,25 @@ export function designer() {
 export function editDivision(root, room, map, selected, dispatch) {
   const $ = (id) => root.querySelector('#' + id)
   const id = room.seat
+  const fields = [...root.querySelectorAll('[data-count]')]
   let p = room.state.players[id],
     base = p.templates[0],
-    draft = base.key,
-    slot = 0
-  let pool = 0
-  const load = (t, name, key) => {
+    pool = 0,
+    draft = {}
+  function setCounts(counts) {
+    for (const input of fields) input.value = counts[input.dataset.count] || 0
+    readCounts()
+  }
+  function readCounts() {
+    draft = {}
+    for (const input of fields) {
+      if (input.validity.valid && input.valueAsNumber > 0)
+        draft[input.dataset.count] = input.valueAsNumber
+    }
+    refresh()
+  }
+  const load = (t, name, counts) => {
     base = t
-    draft = key
-    slot = 0
     $('templateId').innerHTML =
       p.templates.map((v) => '<option value="' + v.id + '">' + v.name + '</option>').join('') +
       (!t ? '<option value="">新模板</option>' : '')
@@ -52,42 +77,43 @@ export function editDivision(root, room, map, selected, dispatch) {
     $('designation').value = name
     $('priority').selectedIndex = t?.priority ?? 1
     root.querySelector('[data-delete]').disabled = !t
-    draw()
+    setCounts(counts)
   }
   $('templateId').onchange = (e) => {
     const t = p.templates.find((v) => v.id === +e.target.value)
-    if (t) load(t, t.name, t.key)
-  }
-  const options = (group) =>
-    Object.entries(group)
-      .map(([code, d]) => {
-        const locked = d.requires && !p.tech.includes(d.requires)
-        const duplicate = slot >= 25 && draft.includes(code) && draft[slot] !== code
-        const hint = locked
-          ? '需要装甲车辆科技'
-          : duplicate
-            ? '已编入'
-            : d.hint || family(code) + ' · 攻 ' + d.attack + ' 防 ' + d.defense
-        return `<button type="button" data-unit="${code}" ${locked || duplicate ? 'disabled' : ''}>
-      <i class="mark ${code}">${d.short}</i><span>${d.name}<small>${hint}</small></span></button>`
-      })
-      .join('')
-  const tile = (i) => {
-    const code = draft[i],
-      unit = catalog[code]
-    const label =
-      i >= 25 ? '支援连 ' + (i - 24) : '第 ' + (Math.floor(i / 5) + 1) + ' 团第 ' + ((i % 5) + 1) + ' 营'
-    return `<button type="button" data-slot="${i}" class="${i === slot ? 'chosen' : ''} ${unit ? 'filled' : 'empty'}" aria-label="${label} · ${unit?.name || '空位'}" title="${label} · ${unit?.name || '空位'}">
-      ${unit ? '<i class="mark ' + code + '">' + unit.short + '</i><span>' + unit.name + '</span>' : icon('plus')}</button>`
+    if (t) load(t, t.name, t.counts)
   }
   function refresh() {
     const next = design(draft),
-      current = design(base?.key || '-'.repeat(30))
-    const error = templateError(draft, p)
-    const cost = templateCost(base?.key, draft)
+      current = design(base?.counts || {})
+    const invalid = fields.find((input) => !input.validity.valid)
+    const error = invalid ? '请输入 0 到 ' + invalid.max + ' 之间的整数' : templateError(draft)
+    const cost = templateCost(base?.counts, draft)
+    $('battalionTotal').textContent = next.count
+    $('companyTotal').textContent = next.support
+    for (const input of fields) {
+      const code = input.dataset.count,
+        n = draft[code] || 0
+      const full = Object.hasOwn(battalions, code)
+        ? next.count >= maxBattalions
+        : next.support >= maxCompanies
+      input.closest('.countRow').classList.toggle('included', n > 0)
+      input.previousElementSibling.disabled = !n && input.validity.valid
+      input.nextElementSibling.disabled = full
+    }
     $('adopt').disabled = !!error || cost > p.xp
-    $('advice').textContent =
-      error || '陆军经验 ' + p.xp + ' · 消耗 ' + cost + '　修改后同模板部队将逐步换装。'
+    $('platePreview').innerHTML = symbolSVG(divisionSymbol(draft))
+    $('mix').textContent = next.detail || '空白编制'
+    $('advice').classList.toggle('loss', !!error || cost > p.xp)
+    const advice =
+      cost > p.xp
+        ? '经验不足'
+        : next.needs.tank && !p.tech.includes('armor')
+          ? '可先保存，研究装甲车辆后才能生产坦克。'
+          : base && cost
+            ? '同模板部队将逐步换装。'
+            : ''
+    $('advice').textContent = error || '陆军经验 ' + p.xp + ' · 消耗 ' + cost + '　' + advice
     $('comparison').innerHTML = [
       ['作战营', 'count'],
       ['支援连', 'support'],
@@ -117,66 +143,38 @@ export function editDivision(root, room, map, selected, dispatch) {
         })
         .join('')
   }
-  function draw() {
-    $('patterns').innerHTML =
-      Object.entries(presets)
-        .map(
-          ([key, name]) =>
-            `<button data-preset="${key}" class="${draft === key ? 'active' : ''}" ${templateError(key, p) ? 'disabled' : ''}>${name}</button>`,
-        )
-        .join('') +
-      '<button data-reset>' +
-      icon('back') +
-      '还原</button>'
-    $('matrix').innerHTML = Array.from(
-      { length: 5 },
-      (_, y) => tile(25 + y) + Array.from({ length: 5 }, (_, x) => tile(x * 5 + y)).join(''),
-    ).join('')
-    $('palette').innerHTML =
-      options(slot >= 25 ? companies : battalions) +
-      '<button data-unit="-" ' +
-      (draft[slot] === '-' ? 'disabled' : '') +
-      '>' +
-      icon('minus') +
-      '移除</button>'
-    refresh()
+  for (const input of fields) {
+    input.oninput = readCounts
+    input.onfocus = () => input.select()
+    input.onblur = () => {
+      if (input.value === '' && !input.validity.badInput) input.value = 0
+    }
   }
   root.onclick = (e) => {
     const b = e.target.closest('button')
     if (!b || b.disabled || b.dataset.panel) return
-    const d = b.dataset
-    if (d.slot !== undefined) slot = Number(d.slot)
-    else if (d.preset) draft = d.preset
-    else if (d.clone !== undefined)
-      return load(null, $('designation').value.slice(0, 17) + '副本', draft)
-    else if (d.new !== undefined) return load(null, '新编制', '-'.repeat(30))
+    const d = b.dataset,
+      code = d.more || d.less
+    if (code) {
+      const input = $('count-' + code)
+      input.value = Math.max(0, (draft[code] || 0) + (d.more ? 1 : -1))
+      readCounts()
+    } else if (d.clone !== undefined) load(null, $('designation').value.slice(0, 17) + '副本', draft)
+    else if (d.new !== undefined) load(null, '新编制', {})
     else if (d.delete !== undefined && base)
       return dispatch({ type: 'deleteTemplate', template: base.id })
-    else if (d.reset !== undefined) draft = base?.key || '-'.repeat(30)
-    else if (d.unit) {
-      draft = draft.slice(0, slot) + d.unit + draft.slice(slot + 1)
-      if (d.unit !== '-') {
-        const start = slot < 25 ? 0 : 25,
-          end = slot < 25 ? 25 : 30
-        const empty = draft.indexOf('-', slot + 1)
-        const first = draft.indexOf('-', start)
-        if (empty >= start && empty < end) slot = empty
-        else if (first >= start && first < end) slot = first
-      }
-    } else if (b.id === 'adopt')
+    else if (d.reset !== undefined) setCounts(base?.counts || {})
+    else if (b.id === 'adopt')
       return dispatch({
         type: 'template',
         template: base?.id,
-        key: draft,
+        counts: draft,
         name: $('designation').value.trim(),
         priority: $('priority').selectedIndex,
       })
-    else return
-    draw()
   }
   root.refresh = (latest) => {
-    const s = latest.state,
-      c = s.cells[selected]
+    const s = latest.state
     p = s.players[id]
     root.querySelector('fieldset').disabled = s.winner !== null || !s.cells.some((v) => v.owner === id)
     pool = population(s, map, id).available
@@ -185,6 +183,6 @@ export function editDivision(root, room, map, selected, dispatch) {
     $('cohorts').textContent = local.map((u) => u.name).join('、')
     refresh()
   }
-  load(base, base.name, base.key)
+  load(base, base.name, base.counts)
   root.refresh(room)
 }

@@ -102,7 +102,7 @@ function active(s, units, width) {
   let used = 0
   const line = [],
     reserve = []
-  const priority = (u) => (spec(s, u).signals ? 1 : 0)
+  const priority = (u) => spec(s, u).signals
   for (const u of [...units].sort((a, b) => priority(b) - priority(a) || b.org - a.org)) {
     const d = spec(s, u)
     if (u.org > 0 && (!line.length || used + d.width <= width)) {
@@ -143,19 +143,21 @@ export function forecast(s, map, b, info) {
 function fire(s, map, b, units, target, attacking) {
   const r = map.land[b.to],
     d = spec(s, target),
-    hardness = Math.min(0.95, d.armor / 100)
+    effectiveArmor = d.armor * (d.needs.tank ? Math.min(1, target.gear.tank / d.needs.tank) : 0),
+    hardness = Math.min(0.95, effectiveArmor / 100)
   let shots = 0
   for (const u of units) {
     const a = spec(s, u),
       p = s.players[u.owner]
     const landing = u.sea.length && !p.tech.includes('landing')
     const bonus =
-      (attacking && p.tech.includes('assault') ? 0.15 : 0) + support(s, u.owner, b.to) * (d.aa ? 0.4 : 1)
+      (attacking && p.tech.includes('assault') ? 0.15 : 0) +
+      support(s, u.owner, b.to) * d.airSupportFactor
     const terrain = attacking ? (landing ? 0.75 : map.land[u.at].rivers.includes(r.id) ? 0.7 : 1) : 1
     shots +=
       ((1 - hardness) * a.attack + hardness * a.hard + (r.type === 2 ? a.mountain : 0)) *
       readiness(u, a) *
-      (a.pierce < d.armor ? 0.55 : 1) *
+      (a.pierce < effectiveArmor ? 0.55 : 1) *
       terrain *
       (1 + bonus)
   }
@@ -202,14 +204,13 @@ function fight(s, map, b) {
   for (const { u, n, attacking } of hits) {
     const d = spec(s, u)
     u.org = Math.max(0, u.org - Math.max(1, (n * 180) / d.org))
-    const loss = Math.ceil(((n * d.people * 0.23) / d.hp) * (d.medical ? 0.8 : 1))
+    const loss = Math.ceil(((n * d.people * 0.23) / d.hp) * d.casualtyFactor)
     const side = attacking ? 'defLost' : 'atkLost'
     b[side] += lose(s, w, u, loss, attacking ? id : enemy)
     for (const k of gearKeys)
       u.gear[k] =
         Math.round(
-          1000 *
-            Math.max(0, u.gear[k] - u.gear[k] * Math.min(0.25, n * 0.018) * (d.maintenance ? 0.5 : 1)),
+          1000 * Math.max(0, u.gear[k] - u.gear[k] * Math.min(0.25, n * 0.018) * d.equipmentLossFactor),
         ) / 1000
     if (!u.org) halt(u)
   }

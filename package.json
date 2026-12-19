@@ -2,7 +2,7 @@
   "name": "cunkou-xiongxin",
   "private": true,
   "type": "module",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "engines": { "node": ">=22" },
   "scripts": { "start": "node server/index.js", "test": "node --test" }
 }

@@ -4,7 +4,7 @@ import { validTemplate, tech, linesAllowed, products, gearKeys } from '../engine
 import { hasPort } from '../engine/theater.js'
 import { pair, war } from '../engine/diplomacy.js'
 import { check, integer, titleOk } from '../engine/rules.js'
-export const SAVE_VERSION = 4
+export const SAVE_VERSION = 5
 const num = (v, n = 1e9) => integer(v, 0, n)
 const list = (v, n) => Array.isArray(v) && v.length <= n
 const fraction = (v, max = 100) => Number.isFinite(v) && v >= 0 && v <= max
@@ -95,7 +95,7 @@ export function loadSave(save) {
       check(
         integer(t.id, 1, next - 1) &&
           !ids.has(t.id) &&
-          validTemplate(t.key, p) &&
+          validTemplate(t.counts) &&
           titleOk(t.name) &&
           num(t.priority, 2),
       )

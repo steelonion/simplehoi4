@@ -1,18 +1,27 @@
-import { laws, design, gearKeys, templateError } from './forces.js'
+import { battalions, companies, laws, design, gearKeys, templateError } from './forces.js'
 import { check, log, titleOk, integer, selectedUnits } from './rules.js'
 
 export const templateOf = (p, u) => p.templates.find((t) => t.id === u.template)
-export const spec = (s, u) => design(templateOf(s.players[u.owner], u).key)
+export const spec = (s, u) => design(templateOf(s.players[u.owner], u).counts)
 export const trainingDays = (p, d) => Math.ceil(d.days * (1 + laws[p.law].penalty / 100))
 export const equipment = (u, d) =>
   Math.min(1, ...gearKeys.filter((k) => d.needs[k]).map((k) => u.gear[k] / d.needs[k]))
 export const readiness = (u, d) => Math.min(1, u.men / d.people, equipment(u, d))
-export const templateCost = (before, key) =>
-  before === key
-    ? 0
-    : before
-      ? [...key].reduce((n, c, i) => n + (before[i] === c ? 0 : i < 25 ? 1 : 2), 0)
-      : 5
+// A replacement counts once, even though it removes one unit and adds another.
+export function templateCost(before, counts) {
+  if (!before) return 5
+  function changes(group) {
+    let added = 0,
+      removed = 0
+    for (const code of Object.keys(group)) {
+      const delta = (counts[code] || 0) - (before[code] || 0)
+      if (delta > 0) added += delta
+      else removed -= delta
+    }
+    return Math.max(added, removed)
+  }
+  return changes(battalions) + 2 * changes(companies)
+}
 export function population(s, map, id) {
   const p = s.players[id]
   let total = 0,
@@ -39,8 +48,7 @@ export function population(s, map, id) {
 const recruit = () => ({ men: 0, supply: 0, gear: { rifle: 0, gun: 0, tank: 0 }, progress: 0 })
 export function deploy(s, id, template, at, unit = null, label = '') {
   const p = s.players[id],
-    t = p.templates.find((t) => t.id === template),
-    d = design(t.key)
+    d = design(p.templates.find((t) => t.id === template).counts)
   const serial = ++p.serial
   const u = {
     id: s.next++,
@@ -48,7 +56,7 @@ export function deploy(s, id, template, at, unit = null, label = '') {
     at,
     template,
     army: null,
-    name: label || '第' + serial + t.name,
+    name: label || '第 ' + serial + ' 师',
     men: unit ? unit.men : d.people,
     gear: unit ? unit.gear : { ...d.needs },
     org: unit ? Math.min(100, unit.progress) : 100,
@@ -71,16 +79,16 @@ export function military(s, map, id, o) {
     log(s, '通过征兵法案 · ' + laws[p.law].name, id)
   } else if (o.type === 'template') {
     check(o.template === undefined || t, '模板不存在')
-    const error = templateError(o.key, p)
+    const error = templateError(o.counts)
     check(!error, error)
     check(titleOk(o.name) && !p.templates.some((v) => v !== t && v.name === o.name), '名称重复或无效')
     check(integer(o.priority, 0, 2), '优先级无效')
-    const cost = templateCost(t?.key, o.key)
+    const cost = templateCost(t?.counts, o.counts)
     check(p.xp >= cost, '陆军经验不足')
     check(t || p.templates.length < 24, '最多保存 24 个模板')
-    const changes = { name: o.name, key: o.key, priority: o.priority }
+    const changes = { name: o.name, counts: { ...o.counts }, priority: o.priority }
     if (t) {
-      if (t.key !== o.key) {
+      if (cost > 0) {
         for (const u of s.divisions)
           if (u.owner === id && u.template === t.id) u.org = Math.min(60, u.org)
         for (const q of p.queue)
@@ -190,7 +198,7 @@ export function pruneArmies(s, id) {
 }
 function release(s, id, q, min) {
   const p = s.players[id],
-    d = design(templateOf(p, q).key)
+    d = design(templateOf(p, q).counts)
   const slots = 120 - s.divisions.filter((u) => u.owner === id).length
   const ready = q.recruits
     .filter(
@@ -224,7 +232,7 @@ export function mobilize(s, map, id) {
   for (const u of s.divisions) if (u.owner === id) tasks.push({ u, priority: templateOf(p, u).priority })
   for (const q of p.queue) for (const u of q.recruits) tasks.push({ u, q, priority: q.priority })
   for (const { u, q } of tasks.sort((a, b) => b.priority - a.priority)) {
-    const d = design(templateOf(p, q || u).key)
+    const d = design(templateOf(p, q || u).counts)
     if (q?.paused) continue
     const change = Math.min(available, d.people - u.men, Math.ceil(d.people / (q ? 4 : 8)))
     u.men += change

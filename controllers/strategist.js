@@ -1,8 +1,8 @@
 import { stats } from '../engine/game.js'
-import { ledger, tech, armor, layout } from '../engine/forces.js'
+import { ledger, tech, design, gearKeys } from '../engine/forces.js'
 import { hasPort, landingTargets } from '../engine/theater.js'
 import { war, relation, score, allied } from '../engine/diplomacy.js'
-import { population } from '../engine/mobilization.js'
+import { population, templateCost } from '../engine/mobilization.js'
 import { routes } from '../engine/combat.js'
 
 function planIndustry(p, industry, coast) {
@@ -71,9 +71,10 @@ export function decide({ state: s, map }, id) {
   const lines = planIndustry(p, industry, coast)
   if (Object.keys(lines).some((k) => lines[k] !== p.lines[k])) orders.push({ type: 'production', lines })
   if (population(s, map, id).available < 10000 && p.law < 5) orders.push({ type: 'law', law: p.law + 1 })
-  const key = p.tech.includes('armor') ? armor : layout('IIII', 'E')
-  if (p.xp >= 5 && !p.templates.some((t) => t.key === key))
-    orders.push({ type: 'template', name: key === armor ? '装甲突击师' : '守备师', key, priority: 1 })
+  const counts = p.tech.includes('armor') ? { I: 2, T: 2, A: 1, E: 1 } : { I: 4, E: 1 }
+  const preferred = p.templates.find((t) => templateCost(t.counts, counts) === 0)
+  if (p.xp >= 5 && !preferred)
+    orders.push({ type: 'template', name: '编制 ' + s.next, counts, priority: 1 })
   const unassigned = units.filter((u) => u.army === null)
   if (unassigned.length)
     orders.push({
@@ -85,20 +86,19 @@ export function decide({ state: s, map }, id) {
   const hostile = (i) => enemies.includes(s.cells[i].owner)
   const front = own.filter((r) => r.links.some(hostile))
   const home = front[0] || border[0] || own.find((r) => r.capital === id) || own[0]
-  if (!p.queue.length && units.length < 30 && p.stock.rifle >= 3) {
-    const t =
-      p.templates.find((t) => t.key === key && (key !== armor || p.stock.tank >= 4)) ||
-      p.templates.find((t) => t.id === 1) ||
-      p.templates[0]
-    orders.push({
-      type: 'train',
-      template: t.id,
-      at: home.id,
-      parallel: 2,
-      batches: 1,
-      auto: true,
-      priority: 1,
-    })
+  if (!p.queue.length && units.length < 30) {
+    const canEquip = (t) => gearKeys.every((k) => p.stock[k] >= 2 * design(t.counts).needs[k])
+    const t = preferred && canEquip(preferred) ? preferred : p.templates.find(canEquip)
+    if (t)
+      orders.push({
+        type: 'train',
+        template: t.id,
+        at: home.id,
+        parallel: 2,
+        batches: 1,
+        auto: true,
+        priority: 1,
+      })
   }
   for (const q of p.queue)
     if (s.cells[q.at].owner !== id)

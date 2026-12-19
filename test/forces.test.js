@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { newGame, advance, command } from '../engine/game.js'
-import { ledger, tech, armor, layout, design } from '../engine/forces.js'
+import { ledger, tech, design } from '../engine/forces.js'
 import { control, landingTargets, crossingDays } from '../engine/theater.js'
 import { loadSave, SAVE_VERSION } from '../server/saves.js'
-import { population, spec } from '../engine/mobilization.js'
+import { population, spec, templateCost } from '../engine/mobilization.js'
 import { war, score, relation } from '../engine/diplomacy.js'
 import { battleInfo } from '../engine/combat.js'
 
@@ -32,7 +32,6 @@ test('工厂不能超配，产能保留余数，前置科技和研究槽生效',
     assert.throws(() => send(g, { type: 'production', lines }))
   }
   assert.throws(() => send(g, { type: 'research', project: 'armor' }))
-  assert.throws(() => send(g, { type: 'template', key: armor, name: '装甲师', priority: 1 }))
   assert.deepEqual(p, before)
   send(g, { type: 'production', lines: { ...empty(), gun: 1 } })
   send(g, { type: 'research', project: 'tools' })
@@ -48,8 +47,9 @@ test('工厂不能超配，产能保留余数，前置科技和研究槽生效',
   send(g, { type: 'production', lines: { ...empty(), tank: 2 } })
   tick(g, 6)
   assert.equal(p.stock.tank, 6)
-  send(g, { type: 'template', key: armor, name: '装甲师', priority: 1 })
-  assert.equal(s.players[0].templates.at(-1).key, armor)
+  const armor = { I: 2, T: 2, A: 1, E: 1 }
+  send(g, { type: 'template', counts: armor, name: '装甲师', priority: 1 })
+  assert.deepEqual(s.players[0].templates.at(-1).counts, armor)
 })
 
 test('只接受当前存档格式，拒绝缺失或不匹配的版本号', () => {
@@ -110,22 +110,92 @@ test('不同模板并行训练、暂停、提前部署、优先级、撤销返�
   assert.equal(p.serial, 21)
   assert.deepEqual(loadSave(serialize(g)), g)
 })
-test('兵种分类、支援连唯一、经验消耗、现役换装和转编', () => {
+test('自由混编、单营成师和重复支援连按实际内容计算', () => {
+  const { g, p } = setup()
+  const mixed = { A: 1, I: 1, C: 1, O: 1, T: 1, E: 2, L: 2, H: 1 }
+  for (const counts of [{ A: 1 }, { T: 1 }, mixed]) {
+    send(g, { type: 'template', counts, name: '测试 ' + p.templates.length, priority: 1 })
+    assert.deepEqual(p.templates.at(-1).counts, counts)
+  }
+  const d = design(mixed)
+  assert.deepEqual(d, design(Object.fromEntries(Object.entries(mixed).reverse())))
+  assert.equal(d.count, 5)
+  assert.equal(d.support, 5)
+  assert.equal(d.people, 6500)
+  assert.equal(d.width, 12)
+  assert.equal(d.supply, 17)
+  assert.equal(d.speed, 4)
+  assert.equal(d.casualtyFactor, 0.8)
+  assert.deepEqual(d.needs, { rifle: 11, gun: 1, tank: 1 })
+  assert.ok(Math.abs(d.defense - 7.25) < 1e-8)
+  assert.deepEqual(loadSave(serialize(g)), g)
+})
+test('未研发装甲车辆时可以设计和排队，缺少坦克时训练无法推进', () => {
+  const { g, p, from } = setup()
+  send(g, { type: 'template', counts: { T: 1 }, name: '试验编制', priority: 1 })
+  send(g, {
+    type: 'train',
+    template: p.templates.at(-1).id,
+    at: from,
+    parallel: 1,
+    batches: 1,
+    priority: 1,
+    auto: false,
+  })
+  tick(g, 4)
+  assert.equal(p.queue[0].recruits[0].progress, 0)
+  assert.deepEqual(loadSave(serialize(g)), g)
+  p.stock.tank = 1
+  tick(g, 1)
+  assert.ok(p.queue[0].recruits[0].progress > 0)
+})
+test('数量不变时改名和改优先级不损失经验、组织度或训练进度', () => {
+  const { g, s, p, from } = setup()
+  send(g, { type: 'train', template: 1, at: from, parallel: 1, batches: 1, priority: 1, auto: false })
+  tick(g, 8)
+  const before = structuredClone([s.divisions, p.xp, p.queue])
+  assert.ok(p.queue[0].recruits[0].progress > 50)
+  send(g, { type: 'template', template: 1, counts: { I: 3 }, priority: 2, name: '随意命名' })
+  assert.deepEqual([s.divisions, p.xp, p.queue], before)
+  assert.deepEqual(p.templates[0].counts, { I: 3 })
+  assert.deepEqual(loadSave(serialize(g)), g)
+})
+test('拒绝无效数量、未知营连、旧字符串和超编存档', () => {
+  const { g, p } = setup()
+  for (const counts of [
+    undefined,
+    null,
+    [],
+    {},
+    'III',
+    { I: 0 },
+    { O: -1 },
+    { I: 1.5 },
+    { I: '1' },
+    { I: true },
+    { E: 1 },
+    { I: 1, J: 1 },
+    { I: 1, E: 6 },
+    { I: 20, T: 6 },
+    { I: 1, L: 3, E: 3 },
+  ]) {
+    assert.throws(() => send(g, { type: 'template', name: '新师', counts, priority: 1 }))
+  }
+  const counts = { I: 25, E: 5 }
+  send(g, { type: 'template', name: '满编', counts, priority: 1 })
+  counts.I++
+  assert.equal(p.templates.at(-1).counts.I, 25)
+  assert.deepEqual(loadSave(serialize(g)), g)
+  const file = serialize(g)
+  file.state.players[0].templates[0].counts = counts
+  assert.throws(() => loadSave(file))
+})
+test('按增减或替换的营连数消耗经验，现役换装和转编', () => {
   const { g, s, p } = setup()
-  for (const key of [
-    layout('II'),
-    layout('III', 'EE'),
-    layout('IIE'),
-    layout('IIC'),
-    layout('III--TT'),
-    layout('I'.repeat(26)),
-  ])
-    assert.throws(() => send(g, { type: 'template', name: '新师', key, priority: 1 }))
-  const key = layout('I'.repeat(25), 'ERLHG')
-  assert.equal(design(key).count, 25)
-  assert.equal(design(key).support, 5)
-  send(g, { type: 'template', template: 1, name: '新步兵师', priority: 2, key: layout('IIII', 'E') })
-  assert.ok(p.xp < 30)
+  assert.equal(templateCost({ I: 3, E: 2 }, { I: 2, T: 1, E: 1, H: 1 }), 3)
+  assert.equal(templateCost({ I: 3, E: 2 }, { I: 1 }), 6)
+  send(g, { type: 'template', template: 1, name: '新步兵师', priority: 2, counts: { I: 4, E: 1 } })
+  assert.equal(p.xp, 27)
   const u = s.divisions[0]
   assert.ok(u.men < spec(s, u).people)
   tick(g, 5)

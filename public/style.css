@@ -681,8 +681,7 @@ dialog:has(#command) section {
   align-items: center;
   justify-content: center;
 }
-.stepper button,
-.presets button {
+.stepper button {
   min-height: 32px;
   padding: 0 8px;
 }
@@ -706,16 +705,10 @@ dialog:has(#command) section {
 .stepper input::-webkit-inner-spin-button {
   appearance: none;
 }
-.branches,
-.presets {
+.branches {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 9px;
-}
-.presets {
-  grid-template-columns: repeat(4, 1fr);
-  gap: 5px;
-  margin-bottom: 12px;
 }
 .branches button {
   display: block;
@@ -759,10 +752,6 @@ dialog:has(#command) section {
   }
   .stepper input {
     width: 34px;
-  }
-  .presets button {
-    padding: 2px;
-    font-size: 12px;
   }
   .branches button {
     padding: 8px;
@@ -908,130 +897,127 @@ dialog:has(.division) .title {
   padding: 0;
   min-width: 0;
 }
-#patterns,
+.symbolPreview,
 .commit,
 .data h3,
-.matrixHead {
+.rosterList h3 {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-#patterns {
-  margin-bottom: 14px;
-}
-#patterns button {
-  min-height: 35px;
-  flex: 1;
-}
-#patterns button:last-child {
-  flex: 0 0 auto;
-}
-.matrixHead {
+.symbolPreview {
+  margin: 8px 0 14px;
   font-size: 13px;
-  color: var(--gold);
-  letter-spacing: 1px;
-  margin-bottom: 8px;
 }
-.matrixHead span:first-child {
-  width: 17%;
-  text-align: center;
+.symbolPreview small {
+  display: block;
 }
-#matrix {
-  display: grid;
-  grid-template-columns: 1.22fr repeat(5, 1fr);
-  gap: 5px;
-}
-#matrix button {
-  position: relative;
-  flex-direction: column;
-  gap: 3px;
-  min-height: clamp(48px, 7vh, 72px);
-  font-size: 12px;
-  background: #111d1c;
-  padding: 4px;
-}
-#matrix button:nth-child(6n + 1) {
-  margin-right: 10px;
-  background: #293939;
-}
-#matrix button:nth-child(6n + 1):after {
-  content: '';
-  position: absolute;
-  right: -9px;
-  top: -3px;
-  height: calc(100% + 6px);
-  width: 1px;
-  background: var(--border);
-}
-#matrix .empty {
-  border-style: dashed;
-  color: #8d9988;
-}
-#matrix .empty svg {
-  color: #93a89975;
-}
-#matrix .chosen {
-  border: 1px solid #ffce78;
-  box-shadow: 0 0 0 1px #f8d089 inset;
-  background: #e9be6021 !important;
-}
-#matrix button:hover,
-#matrix button:focus-visible {
-  border-color: var(--gold);
-}
-.mark {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 22px;
+.symbolPreview button {
+  margin-left: auto;
   flex-shrink: 0;
-  font-style: normal;
-  font-size: 13px;
-  font-weight: bold;
-  color: #121c1b;
-  border: 1px solid #fff4;
-  background: repeating-linear-gradient(135deg, #fff2 0 2px, transparent 2px 6px), var(--tone, #b8c997);
 }
-.A,
-.G {
-  --tone: #e49171;
+.nato {
+  width: 34px;
+  height: 34px;
 }
-.T,
-.R {
-  --tone: #a2c9dd;
+#platePreview .nato {
+  width: 44px;
+  height: 44px;
 }
-.M,
-.E {
-  --tone: #ebc680;
-}
-.C,
-.L {
-  --tone: #73c2b7;
-}
-.H {
-  --tone: #eaaab5;
-}
-#palette {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  margin-top: 12px;
-}
-#palette button {
-  min-height: 49px;
-  padding: 5px 8px;
-  font-size: 13px;
-  text-align: left;
-  justify-content: start;
+#drawer .unit b,
+.counterHeading {
+  display: inline-flex;
+  align-items: center;
   gap: 7px;
 }
-#palette button:last-child {
-  justify-content: center;
+
+.rosterLists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }
-#palette small {
+.rosterList h3 {
+  justify-content: space-between;
+  color: var(--gold);
+}
+.rosterList h3 b {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.countRow {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 3px 5px;
+  border-bottom: 1px solid var(--border);
+  border-left: 2px solid transparent;
+  font-size: 13px;
+}
+.countRow .nato {
+  width: 29px;
+  height: 29px;
+  opacity: 0.64;
+}
+.countRow.included {
+  border-left-color: var(--gold);
+  background: #cfb87612;
+}
+.countRow.included .nato,
+.countRow:hover .nato {
+  opacity: 1;
+}
+.countRow label {
+  margin: 0;
+  letter-spacing: 0.6px;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.countRow small {
   display: block;
   font-size: 11px;
+  line-height: 1.3;
   letter-spacing: 0;
+}
+.quantity {
+  display: flex;
+  align-items: center;
+}
+.quantity button {
+  min-height: 30px;
+  width: 30px;
+  padding: 0;
+  gap: 0;
+}
+.quantity svg {
+  width: 14px;
+  height: 14px;
+}
+.quantity input {
+  margin: 0;
+  padding: 0;
+  width: 38px;
+  height: 30px;
+  background: #101d1b;
+  text-align: center;
+  font-size: 16px;
+  border: 1px solid transparent;
+  appearance: textfield;
+  font-variant-numeric: tabular-nums;
+}
+.quantity input:focus {
+  outline: 1px solid var(--gold);
+}
+.quantity input:invalid {
+  outline: 1px solid #ee9a78;
+}
+.quantity input::-webkit-inner-spin-button,
+.quantity input::-webkit-outer-spin-button {
+  appearance: none;
+}
+#advice.loss {
+  color: #ee9a78;
 }
 .data {
   border-left: 1px solid var(--border);
@@ -1097,11 +1083,6 @@ dialog:has(.division) .title {
   .print {
     left: 52%;
   }
-  #patterns {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 5px;
-  }
   .sheet {
     grid-template-columns: 1fr;
     gap: 14px;
@@ -1112,9 +1093,6 @@ dialog:has(.division) .title {
   }
   .commit {
     padding: 8px 0;
-  }
-  #matrix button {
-    min-height: 50px;
   }
 }
 @media (max-width: 650px) {
@@ -1128,33 +1106,6 @@ dialog:has(.division) .title {
   }
   #command:has(.division) fieldset {
     padding: 10px;
-  }
-  #matrix button {
-    font-size: 10px;
-    min-height: 48px;
-    padding: 2px;
-  }
-  #matrix {
-    gap: 3px;
-  }
-  #matrix button:nth-child(6n + 1) {
-    margin-right: 5px;
-  }
-  #matrix button:nth-child(6n + 1):after {
-    right: -5px;
-  }
-  #palette button {
-    flex-direction: column;
-    align-items: start;
-    font-size: 12px;
-    gap: 3px;
-  }
-  #palette .mark {
-    display: none;
-  }
-  #patterns button {
-    font-size: 12px;
-    padding: 3px;
   }
   .commit small {
     font-size: 11px;
@@ -1482,12 +1433,6 @@ dialog:has(.division) .title {
 dialog:has(#command .division) {
   width: min(1080px, 96vw);
 }
-#palette button {
-  min-height: 42px;
-}
-#palette small {
-  font-size: 11px;
-}
 #command:has(.division) .commit {
   position: sticky;
   bottom: 0;
@@ -1638,18 +1583,21 @@ dialog:has(#command .division) {
 #comparison > div:nth-child(4n + 3) {
   background: none;
 }
-#palette {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
 @media (min-width: 881px) and (max-height: 890px) {
-  #matrix button {
-    min-height: 47px;
-    gap: 1px;
-    padding: 2px;
+  .countRow {
+    min-height: 40px;
+    padding-block: 2px;
   }
-  #palette button {
-    padding: 3px;
+  .symbolPreview {
+    margin: 4px 0 7px;
   }
+  .data details {
+    margin-top: 7px;
+  }
+  #command .data h3 {
+    margin-bottom: 6px;
+  }
+
   #command:has(.division) fieldset {
     padding-top: 4px;
   }
@@ -1657,7 +1605,41 @@ dialog:has(#command .division) {
     margin-top: 5px;
     padding: 6px 0;
   }
-  #palette small {
-    line-height: 1.15;
+}
+
+@media (min-width: 881px) and (max-height: 760px) {
+  dialog:has(.division) .title {
+    padding-block: 1px;
+  }
+  dialog:has(.division) .bar button {
+    min-height: 36px;
+  }
+  #library {
+    margin-bottom: 0;
+  }
+  #library input,
+  #library select {
+    height: 34px;
+    margin: 3px 0;
+    padding-block: 4px;
+  }
+  #command:has(.division) fieldset {
+    padding-bottom: 6px;
+  }
+  #command:has(.division) .commit {
+    margin-top: 2px;
+    padding: 4px 0;
+  }
+  #command:has(.division) h3 {
+    margin-bottom: 5px;
+  }
+  .countRow {
+    min-height: 36px;
+    padding-block: 1px;
+  }
+  #comparison > div,
+  #bill > div {
+    min-height: 23px;
+    padding-block: 2px;
   }
 }

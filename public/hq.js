@@ -1,3 +1,4 @@
+import { symbolSVG, divisionSymbol, affiliation } from './symbols.js'
 import { laws, design, products } from '/engine/forces.js'
 import {
   population,
@@ -33,11 +34,12 @@ function training(s, p, map, at, id) {
   const jobs = p.queue
     .map((q) => {
       const t = templateOf(p, q),
-        d = design(t.key),
+        d = design(t.counts),
         avg = (fn) => (100 * q.recruits.reduce((n, u) => n + fn(u), 0)) / q.recruits.length
       const act = (a, t) => button('queue', t, q.id + '-' + a)
       return (
-        '<article><h3>' +
+        '<article><h3 class="counterHeading">' +
+        symbolSVG(divisionSymbol(t.counts)) +
         t.name +
         ' × ' +
         q.recruits.length +
@@ -92,8 +94,13 @@ function training(s, p, map, at, id) {
 export function requirements(p, key) {
   const t = p.templates.find((v) => v.id === key)
   if (!t) return ''
-  const d = design(t.key)
+  const d = design(t.counts)
   return (
+    '<div class="counterHeading">' +
+    symbolSVG(divisionSymbol(t.counts)) +
+    d.detail +
+    '</div>' +
+    (d.needs.tank && !p.tech.includes('armor') ? '<small>研究装甲车辆后才能生产坦克。</small>' : '') +
     row('每师 ' + trainingDays(p, d) + ' 天', digits(d.people) + ' 人 · ' + d.supply + ' 补给') +
     '<small>' +
     Object.entries(d.needs)
@@ -240,7 +247,11 @@ function lawsView(s, map, id, p) {
       .join('')
   )
 }
-function battles(s, map, b) {
+function battles(s, map, b, id) {
+  const badge = (u) => {
+    const identity = affiliation(id === u.owner || allied(s, id, u.owner), war(s, id, u.owner))
+    return symbolSVG(divisionSymbol(templateOf(s.players[u.owner], u).counts), 'division', identity)
+  }
   const info = battleInfo(s, map, b),
     { attack, defend, width, directions } = info
   const { offense, defense } = forecast(s, map, b, info)
@@ -251,7 +262,9 @@ function battles(s, map, b) {
     '</h3>' +
     row('战宽 / 预备队', team.used + ' / ' + team.reserve.length + ' 师') +
     row('人员损失', lost) +
-    team.line.map((u) => row(u.name, u.men + ' 人 · 组织 ' + Math.floor(u.org) + '%')).join('') +
+    team.line
+      .map((u) => row(badge(u) + u.name, u.men + ' 人 · 组织 ' + Math.floor(u.org) + '%'))
+      .join('') +
     '</article>'
   return (
     heading('战斗详情') +
@@ -272,7 +285,7 @@ export function drawer({ room, map, view, ids, selected, water, country }) {
   if (view === 'law') return lawsView(s, map, id, p)
   if (view === 'diplomacy') return diplomatic(s, map, id, country)
   const battle = s.battles.find((b) => b.to === selected)
-  if (view === 'battle' && battle) return battles(s, map, battle)
+  if (view === 'battle' && battle) return battles(s, map, battle, id)
   if (water !== null)
     return (
       heading(map.water[water].name) +
@@ -304,6 +317,7 @@ export function drawer({ room, map, view, ids, selected, water, country }) {
           '<button class="unit" data-do="unit" data-key="' +
           u.id +
           '"><b>' +
+          symbolSVG(divisionSymbol(templateOf(p, u).counts)) +
           u.name +
           ' · ' +
           templateOf(p, u).name +

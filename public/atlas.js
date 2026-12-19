@@ -1,4 +1,5 @@
-import { war } from '/engine/diplomacy.js'
+import { drawDivision, stackSymbols, affiliation } from './symbols.js'
+import { allied, war } from '/engine/diplomacy.js'
 import { spec, readiness, templateOf } from '/engine/mobilization.js'
 import { nations, terrain } from '/engine/map.js'
 import { control } from '/engine/theater.js'
@@ -69,7 +70,7 @@ function label(g, x, y, text, size, fill = ink, edge = '#fff4d494') {
   g.fillStyle = fill
   g.fillText(text, x, y)
 }
-function marker(g, x, y, tone, count, kind) {
+function fleetMarker(g, x, y, tone, count) {
   const w = Math.max(40, 25 + String(count).length * 8)
   g.fillStyle = '#16221f'
   g.fillRect(x - w / 2, y - 10, w, 20)
@@ -78,16 +79,35 @@ function marker(g, x, y, tone, count, kind) {
   g.strokeRect(x - w / 2, y - 10, w, 20)
   g.fillStyle = tone
   g.fillRect(x - w / 2 + 3, y - 7, 16, 14)
-  if (kind === 'army') {
-    g.strokeStyle = ink
-    g.beginPath()
-    g.moveTo(x - w / 2 + 3, y - 7)
-    g.lineTo(x - w / 2 + 19, y + 7)
-    g.moveTo(x - w / 2 + 19, y - 7)
-    g.lineTo(x - w / 2 + 3, y + 7)
-    g.stroke()
-  } else label(g, x - w / 2 + 11, y, '舰', 11, ink, 'transparent')
+  label(g, x - w / 2 + 11, y, '舰', 11, ink, 'transparent')
   label(g, x + 10, y, count, 12, '#fff4d9', 'transparent')
+}
+function stack(s, list) {
+  return stackSymbols(list.map((u) => templateOf(s.players[u.owner], u).counts))
+}
+function armyMarker(g, x, y, s, list, seat, chosen, unit) {
+  const owner = list[0].owner
+  const identity = affiliation(owner === seat || allied(s, seat, owner), war(s, seat, owner))
+  const scale = chosen ? 1 : Math.min(1, Math.max(0.62, unit / 60))
+  const avg = (fn) => list.reduce((n, u) => n + fn(u), 0) / list.length
+  const w = list.length >= 100 ? 66 : 58
+  g.save()
+  g.translate(Math.round(x - (w * scale) / 2), Math.round(y - 22 * scale))
+  g.scale(scale, scale)
+  g.fillStyle = '#14221f'
+  g.fillRect(0, 0, w, 44)
+  g.strokeStyle = chosen ? '#fff58d' : '#cccfb9'
+  g.lineWidth = chosen ? 2 : 1
+  g.strokeRect(0, 0, w, 44)
+  drawDivision(g, 2, 1, stack(s, list).code, identity)
+  g.fillStyle = color(owner)
+  g.fillRect(39, 5, w - 43, 5)
+  label(g, (w + 35) / 2, 23, list.length, 13, '#fff4d9', 'transparent')
+  g.fillStyle = '#ade4a2'
+  g.fillRect(4, 36, ((w - 8) * avg((a) => a.org)) / 100, 2)
+  g.fillStyle = '#edc369'
+  g.fillRect(4, 40, (w - 8) * avg((a) => readiness(a, spec(s, a))), 2)
+  g.restore()
 }
 // Triangular facets are drawn in world coordinates so terrain stays anchored while zooming.
 function triangle(g, a, b, c, color) {
@@ -193,7 +213,7 @@ export function createAtlas(el, onClick, onBox) {
     frame = null
     if (!width || !view || !map) return
     bound()
-    const { s, selected, moving, targets, water, ids } = view
+    const { s, selected, moving, targets, water, ids, seat } = view
     const stacks = new Map()
     for (const u of s.divisions) {
       if (!stacks.has(u.at)) stacks.set(u.at, [])
@@ -336,13 +356,12 @@ export function createAtlas(el, onClick, onBox) {
         const group = fleets.get(p.id)
         if (group) {
           const owner = control(s, p.id, true)
-          marker(
+          fleetMarker(
             g,
             u,
             v,
             owner === null ? '#f5c983' : color(owner),
             group.reduce((n, i) => n + s.players[i].stock.escort, 0),
-            'fleet',
           )
         } else if ((layer === 3 || p === source) && unit > 38)
           label(g, u, v, p.id + 1, 11, '#cce4e8', 'transparent')
@@ -361,37 +380,16 @@ export function createAtlas(el, onClick, onBox) {
         }
         continue
       }
-      if (list.length) {
-        const d = list[0],
-          tone = color(d.owner)
-        marker(g, u, v, tone, list.length, 'army')
-        const w = 40
-        if (chosen)
-          (g.strokeStyle = '#fff58d'), (g.lineWidth = 2), g.strokeRect(u - w / 2 - 3, v - 13, w + 6, 33)
-        g.fillStyle = '#172320'
-        g.fillRect(u - 20, v + 10, 40, 7)
-        g.fillStyle = '#ade4a2'
-        g.fillRect(u - 19, v + 11, (38 * list.reduce((n, a) => n + a.org, 0)) / list.length / 100, 2)
-        g.fillStyle = '#edc369'
-        g.fillRect(
-          u - 19,
-          v + 14,
-          (38 * list.reduce((n, a) => n + readiness(a, spec(s, a)), 0)) / list.length,
-          2,
-        )
-        const t = templateOf(s.players[d.owner], d)
-        if (/[ZT]/.test(t.key) || t.key.includes('A'))
-          label(g, u - 9, v, t.key.includes('A') ? '炮' : '装', 11, ink, tone)
-      }
+      if (list.length) armyMarker(g, u, v, s, list, seat, chosen, unit)
       if ((cap || important || (p.vp > 1 && unit > 94)) && unit > 36)
-        label(g, u, v + (list.length ? 28 : 16), (cap ? '★ ' : '') + p.name, 12, '#fff4d9', '#28332a')
+        label(g, u, v + (list.length ? 32 : 16), (cap ? '★ ' : '') + p.name, 12, '#fff4d9', '#28332a')
       if (cap && unit > 56 && layer === 0)
-        label(g, u, v - 25, nations[s.cells[p.id].owner], Math.min(20, unit * 0.2))
+        label(g, u, v - (list.length ? 34 : 25), nations[s.cells[p.id].owner], Math.min(20, unit * 0.2))
       if (jobs.has(p.id)) {
         g.fillStyle = '#ffd174'
         g.fillRect(u + 16, v - 15, 7, 7)
       }
-      if (air.has(p.id)) label(g, u - 27, v, '空', 12, '#fff3c9', ink)
+      if (air.has(p.id)) label(g, u - (list.length ? 39 : 27), v, '空', 12, '#fff3c9', ink)
     }
     if (unit < 46 && layer === 0) {
       const centers = s.players.map(() => ({ x: 0, y: 0, n: 0 }))
@@ -503,7 +501,8 @@ export function createAtlas(el, onClick, onBox) {
     }
     tip.hidden = !p || e.pointerType === 'touch'
     if (!tip.hidden) {
-      const c = view.s.cells[p.id]
+      const c = view.s.cells[p.id],
+        divisions = view.s.divisions.filter((u) => u.at === p.id)
       tip.textContent =
         p.name +
         ' · ' +
@@ -514,8 +513,9 @@ export function createAtlas(el, onClick, onBox) {
             ' · ' +
             c.population.toLocaleString() +
             ' 人 · ' +
-            view.s.divisions.filter((u) => u.at === p.id).length +
-            ' 师'
+            divisions.length +
+            ' 师' +
+            (divisions.length ? ' · ' + stack(view.s, divisions).summary : '')
           : nations[control(view.s, p.id, true)] || '无人控制')
       tip.style.left = Math.max(2, Math.min(width - tip.offsetWidth - 5, e.offsetX + 14)) + 'px'
       tip.style.top = Math.min(height - 40, e.offsetY + 19) + 'px'
@@ -574,8 +574,8 @@ export function createAtlas(el, onClick, onBox) {
       y += (dy * 85) / k
       request()
     },
-    update(s, selected, moving, targets, water, ids) {
-      view = { s, selected, moving, targets, water, ids }
+    update(s, selected, moving, targets, water, ids, seat) {
+      view = { s, selected, moving, targets, water, ids, seat }
       request()
     },
     zoom,
