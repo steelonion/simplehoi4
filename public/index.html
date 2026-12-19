@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>烽火纪元 · Ember Front</title>
+    <link rel="icon" href="/emblem.svg" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <section id="login" hidden>
+      <button data-act="help" class="manual flat"><i data-icon="book"></i> 作战手册</button>
+      <form id="loginForm">
+        <div class="brand">
+          <img src="emblem.svg" alt="" />
+          <h1>烽火纪元</h1>
+          <div class="latin">EMBER FRONT</div>
+        </div>
+        <label
+          >指挥官账号<span class="field"
+            ><i data-icon="user"></i
+            ><input
+              name="name"
+              autocomplete="username"
+              required
+              maxlength="20"
+              placeholder="请输入账号" /></span
+        ></label>
+        <label
+          >登录密码<span class="field"
+            ><i data-icon="lock"></i
+            ><input
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+              maxlength="128"
+              placeholder="请输入密码" /><button
+              type="button"
+              data-act="eye"
+              aria-label="显示密码"
+              class="flat"
+            >
+              <i data-icon="eye"></i></button></span
+        ></label>
+        <button class="primary enter" type="submit">进入指挥部 <i data-icon="arrow"></i></button>
+        <p id="hint">账号及初始密码由管理员分配</p>
+      </form>
+      <footer>
+        <span><b class="online"></b> 服务器在线</span>
+        <div></div>
+        V 1.0.0
+      </footer>
+    </section>
+    <section id="game" hidden>
+      <header>
+        <div class="logo"><img src="emblem.svg" alt="" />烽火纪元</div>
+        <button id="nation" data-act="focus" class="flat"></button>
+        <div id="resources"></div>
+        <div id="clock"></div>
+        <button class="flat menu" data-act="menu" title="战局菜单" aria-label="战局菜单">
+          <i data-icon="menu"></i>
+        </button>
+      </header>
+      <main>
+        <section id="atlas">
+          <canvas id="map"></canvas>
+          <nav id="layers" class="plate">
+            <button class="active" data-layer="0"><i data-icon="map"></i>政区</button>
+            <button data-layer="1"><i data-icon="mountain"></i>地形</button>
+            <button data-layer="2"><i data-icon="army"></i>兵力</button>
+          </nav>
+          <div id="room" class="plate"></div>
+          <div id="tools" class="plate">
+            <button data-act="zoomIn" title="放大" aria-label="放大"><i data-icon="plus"></i></button>
+            <button data-act="zoomOut" title="缩小" aria-label="缩小"><i data-icon="minus"></i></button>
+            <button data-act="center" title="全图" aria-label="全图"><i data-icon="target"></i></button>
+          </div>
+          <span id="tooltip" hidden></span>
+          <div id="notice" hidden></div>
+        </section>
+        <aside>
+          <div id="info"></div>
+          <div id="journal"></div>
+          <div class="bottom">
+            <button data-act="save"><i data-icon="save"></i>保存战局</button
+            ><button data-act="lobby"><i data-icon="users"></i>联机大厅</button>
+          </div>
+        </aside>
+      </main>
+    </section>
+    <dialog id="modal"></dialog>
+    <div id="toast" hidden></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

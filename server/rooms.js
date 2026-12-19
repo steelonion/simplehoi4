@@ -1,0 +1,113 @@
+import { randomBytes } from 'node:crypto'
+import { check, command, newGame, advance } from '../engine/game.js'
+import { decide } from '../controllers/strategist.js'
+import { loadSave } from './saves.js'
+
+export function stepRoom(room) {
+  const { game, seats } = room
+  // Give policies a detached observation. Neither map nor state is shared with
+  // the live engine. Every controller goes through command(), including bots.
+  const snapshot = structuredClone(game)
+  for (const [id, name] of seats.entries())
+    if (!name) {
+      for (const order of decide(snapshot, id)) command(game, id, order)
+    }
+  advance(game)
+  if (game.state.winner !== null) room.speed = 0
+  room.revision++
+}
+export function createRooms() {
+  const rooms = new Map()
+  function create(host, { save, count = 7, seed }) {
+    check(rooms.size < 200, '房间已满')
+    const game = save ? loadSave(save) : newGame(seed || randomBytes(4).toString('hex'), count)
+    const seats = game.state.players.map(() => null)
+    seats[save ? save.seat : 0] = host
+    let code
+    do {
+      code = randomBytes(3).toString('hex').toUpperCase()
+    } while (rooms.has(code))
+    const room = { code, game, seats, host, speed: 0, revision: 1, seen: Date.now(), next: 0 }
+    rooms.set(code, room)
+    return view(room, host)
+  }
+  function view(room, user) {
+    const { code, host, seats, speed, revision, game } = room
+    const seat = seats.indexOf(user)
+    check(seat >= 0, '你未加入该房间')
+    return { code, host, seats, speed, revision, seat, state: game.state }
+  }
+  function handle(action, user, data) {
+    if (action === 'create') return create(user, data)
+    const room = rooms.get(data.code)
+    check(room, '房间不存在或已关闭')
+    const { game, seats } = room
+    if (action === 'seats') {
+      const available = seats.flatMap((name, id) =>
+        !name && game.state.cells.some((c) => c.owner === id) ? [id] : [],
+      )
+      return { joined: seats.includes(user), available }
+    }
+    let actor = seats.indexOf(user)
+    if (action === 'join' && actor < 0) {
+      const available = (i) => !seats[i] && game.state.cells.some((c) => c.owner === i)
+      actor = data.seat ?? seats.findIndex((_, i) => available(i))
+      check(
+        Number.isInteger(actor) && actor >= 0 && actor < seats.length && available(actor),
+        '没有可用的阵营席位',
+      )
+      seats[actor] = user
+      room.revision++
+    }
+    check(actor >= 0, '你未加入该房间')
+    room.seen = Date.now()
+    switch (action) {
+      case 'join':
+        break
+      case 'poll':
+        if (room.revision === data.revision) return {}
+        break
+      case 'order':
+        command(game, actor, data.order)
+        room.revision++
+        break
+      case 'speed':
+        check(user === room.host, '仅房主可控制时间')
+        check([0, 1, 2, 4].includes(data.speed) && game.state.winner === null, '无法调整速度')
+        room.speed = data.speed
+        room.next = Date.now() + 3000 / room.speed
+        room.revision++
+        break
+      case 'leave':
+        seats[actor] = null
+        if (user === room.host) {
+          room.host = seats.find(Boolean)
+          room.speed = 0
+          if (!room.host) rooms.delete(room.code)
+        }
+        room.revision++
+        return {}
+      case 'save':
+        return { version: 1, seat: actor, state: game.state }
+      default:
+        throw Error('未知操作')
+    }
+    return view(room, user)
+  }
+  function tick(now) {
+    for (const [code, r] of rooms) {
+      if (now - r.seen > 3600000) {
+        rooms.delete(code)
+        continue
+      }
+      if (now - r.seen > 15000 && r.speed) {
+        r.speed = 0
+        r.revision++
+      }
+      if (!r.speed || now < r.next) continue
+      stepRoom(r)
+      r.next = now + 3000 / r.speed
+    }
+  }
+  return { handle, tick }
+}
