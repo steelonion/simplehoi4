@@ -102,7 +102,7 @@ export function editDivision(root, room, map, selected, dispatch) {
       input.nextElementSibling.disabled = full
     }
     $('adopt').disabled = !!error || cost > p.xp
-    $('platePreview').innerHTML = symbolSVG(divisionSymbol(draft))
+    $('platePreview').innerHTML = symbolSVG(divisionSymbol(draft), 'division', 'own', id)
     $('mix').textContent = next.detail || '空白编制'
     $('advice').classList.toggle('loss', !!error || cost > p.xp)
     const advice =

@@ -1,21 +1,9 @@
-import { drawDivision, stackSymbols, affiliation } from './symbols.js'
+import { drawDivision, stackSymbols, affiliation, color, outlines } from './symbols.js'
 import { allied, war } from '/engine/diplomacy.js'
 import { spec, readiness, templateOf } from '/engine/mobilization.js'
 import { nations, terrain } from '/engine/map.js'
 import { control } from '/engine/theater.js'
 
-const colors = [
-  '#97b581',
-  '#dc8368',
-  '#b59ac2',
-  '#ddbd70',
-  '#80afce',
-  '#69b9ad',
-  '#d3a77d',
-  '#a1a8d7',
-  '#b7c47e',
-]
-export const color = (i) => colors[i] || 'hsl(' + Math.round((i * 137.5) % 360) + ' 45% 63%)'
 const terrains = ['#d6c689', '#83b685', '#b2ac9f', '#cca574']
 const ink = '#182726'
 function polygon(p) {
@@ -87,26 +75,29 @@ function stack(s, list) {
 }
 function armyMarker(g, x, y, s, list, seat, chosen, unit) {
   const owner = list[0].owner
-  const identity = affiliation(owner === seat || allied(s, seat, owner), war(s, seat, owner))
-  const scale = chosen ? 1 : Math.min(1, Math.max(0.62, unit / 60))
+  const identity = affiliation(owner === seat, allied(s, seat, owner), war(s, seat, owner))
+  const scale = chosen ? 1 : Math.min(1, Math.max(0.65, unit / 60))
   const avg = (fn) => list.reduce((n, u) => n + fn(u), 0) / list.length
-  const w = list.length >= 100 ? 66 : 58
+  const w = list.length >= 100 ? 72 : 64
   g.save()
-  g.translate(Math.round(x - (w * scale) / 2), Math.round(y - 22 * scale))
+  g.translate(Math.round(x - (w * scale) / 2), Math.round(y - 24 * scale))
   g.scale(scale, scale)
   g.fillStyle = '#14221f'
-  g.fillRect(0, 0, w, 44)
-  g.strokeStyle = chosen ? '#fff58d' : '#cccfb9'
-  g.lineWidth = chosen ? 2 : 1
-  g.strokeRect(0, 0, w, 44)
-  drawDivision(g, 2, 1, stack(s, list).code, identity)
-  g.fillStyle = color(owner)
-  g.fillRect(39, 5, w - 43, 5)
-  label(g, (w + 35) / 2, 23, list.length, 13, '#fff4d9', 'transparent')
+  g.fillRect(0, 0, w, 48)
+  if (chosen) {
+    g.lineWidth = 3
+    g.strokeStyle = '#ffef8a'
+    g.strokeRect(-3, -3, w + 6, 54)
+  }
+  g.strokeStyle = outlines[identity]
+  g.lineWidth = 2
+  g.strokeRect(0, 0, w, 48)
+  drawDivision(g, owner, stack(s, list).code)
+  label(g, (w + 41) / 2, 24, list.length, 14, '#fff4d9', 'transparent')
   g.fillStyle = '#ade4a2'
-  g.fillRect(4, 36, ((w - 8) * avg((a) => a.org)) / 100, 2)
+  g.fillRect(4, 39, ((w - 8) * avg((a) => a.org)) / 100, 3)
   g.fillStyle = '#edc369'
-  g.fillRect(4, 40, (w - 8) * avg((a) => readiness(a, spec(s, a))), 2)
+  g.fillRect(4, 43, (w - 8) * avg((a) => readiness(a, spec(s, a))), 3)
   g.restore()
 }
 // Triangular facets are drawn in world coordinates so terrain stays anchored while zooming.
@@ -382,12 +373,12 @@ export function createAtlas(el, onClick, onBox) {
       }
       if (list.length) armyMarker(g, u, v, s, list, seat, chosen, unit)
       if ((cap || important || (p.vp > 1 && unit > 94)) && unit > 36)
-        label(g, u, v + (list.length ? 32 : 16), (cap ? '★ ' : '') + p.name, 12, '#fff4d9', '#28332a')
+        label(g, u, v + (list.length ? 36 : 16), (cap ? '★ ' : '') + p.name, 12, '#fff4d9', '#28332a')
       if (cap && unit > 56 && layer === 0)
-        label(g, u, v - (list.length ? 34 : 25), nations[s.cells[p.id].owner], Math.min(20, unit * 0.2))
+        label(g, u, v - (list.length ? 39 : 25), nations[s.cells[p.id].owner], Math.min(20, unit * 0.2))
       if (jobs.has(p.id)) {
         g.fillStyle = '#ffd174'
-        g.fillRect(u + 16, v - 15, 7, 7)
+        g.fillRect(u + (list.length ? 36 : 16), v - 15, 7, 7)
       }
       if (air.has(p.id)) label(g, u - (list.length ? 39 : 27), v, '空', 12, '#fff3c9', ink)
     }
@@ -415,7 +406,7 @@ export function createAtlas(el, onClick, onBox) {
     }
     for (const b of s.battles) {
       const t = map.land[b.to]
-      label(g, sx(t) + 18, sy(t) - 15, '⚔', 20, '#fff1cf', '#a03624')
+      label(g, sx(t) + 35, sy(t) - 23, '⚔', 20, '#fff1cf', '#a03624')
     }
     if (drag && !drag.pan && drag.moved) {
       g.fillStyle = '#f8e39a28'

@@ -1,3 +1,4 @@
+import { logistics, stockTable } from './logistics.js'
 import { stats } from '/engine/game.js'
 import { nations } from '/engine/map.js'
 import { designer, editDivision } from './designer.js'
@@ -7,6 +8,7 @@ import { icon } from './icons.js'
 
 const tabs = {
   production: ['factory', '生产', '军工生产'],
+  logistics: ['supply', '后勤', '全国库存与装备赤字'],
   template: ['army', '编制', '师编制设计'],
   research: ['flask', '科技', '科技研究'],
   air: ['air', '空军', '空军指挥'],
@@ -122,7 +124,7 @@ function fleet({ p, s, id, map, selected, water }) {
   <h3>跨海行动 · ${r.name}</h3><p>控制敌方海岸外的海格，再选择己方沿海省份登陆。基础航程 4 天，之后每增加 6 个海格多航行 1 天。每 2 个师消耗 1 艘运输船。</p>
   <button class="primary" data-land ${lock(reason)}>${reason || '在地图选择登陆点 · ' + targets.length + ' 处'}</button>`
 }
-const pages = { production, template: designer, research, air, fleet }
+const pages = { production, logistics, template: designer, research, air, fleet }
 export function openPanel(key, { room, map, selected, water, show, close, order, land, pick, message }) {
   let { state: s, seat: id } = room,
     p = s.players[id]
@@ -136,6 +138,17 @@ export function openPanel(key, { room, map, selected, water, show, close, order,
     form = root.querySelector('form')
   const dispatch = (payload) => order(payload).catch((err) => message(err.message))
   if (key === 'template') return editDivision(root, room, map, selected, dispatch)
+  if (key === 'logistics') {
+    root.refresh = ({ state }) => {
+      root.querySelector('.stockReport').innerHTML = stockTable({
+        s: state,
+        p: state.players[id],
+        id,
+        map,
+      })
+    }
+    return
+  }
   const lines = () => ledger((k) => form.elements.namedItem(k).valueAsNumber)
   function update() {
     const submit = form.querySelector('.primary')

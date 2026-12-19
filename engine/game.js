@@ -2,7 +2,7 @@ import { generate, random, nations } from './map.js'
 import { initialForces, linesAllowed, produce, tech, resizeIndustry } from './forces.js'
 import { hasPort, resolveTheaters } from './theater.js'
 import { war, diplomacy } from './diplomacy.js'
-import { deploy, mobilize, military, population } from './mobilization.js'
+import { deploy, mobilize, military, population, supplyIncome } from './mobilization.js'
 import { combat, march } from './combat.js'
 import { check, integer, log } from './rules.js'
 export { check, RuleError } from './rules.js'
@@ -190,7 +190,7 @@ function midnight(s, map) {
         p.research = null
       }
       if (p.goal?.due === s.day) log(s, '已可对' + nations[p.goal.target] + '宣战', id)
-      p.supply += 2 + 2 * stats(s, id).industry
+      p.supply += supplyIncome(stats(s, id).industry)
       if (s.day % 5 === 0) p.xp = Math.min(500, p.xp + 1)
       produce(p)
       mobilize(s, map, id)

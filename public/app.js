@@ -1,3 +1,4 @@
+import { renderResources, conversionPreview } from './logistics.js'
 import { openPanel, toolbar } from './command.js'
 import { drawer, requirements } from './hq.js'
 import { war } from '/engine/diplomacy.js'
@@ -5,7 +6,8 @@ import { population } from '/engine/mobilization.js'
 import { landingTargets } from '/engine/theater.js'
 import { generate, nations } from '/engine/map.js'
 import { stats, costs } from '/engine/game.js'
-import { createAtlas, color } from './atlas.js'
+import { createAtlas } from './atlas.js'
+import { flag } from './symbols.js'
 import { icon } from './icons.js'
 
 const $ = (id) => document.getElementById(id)
@@ -17,7 +19,6 @@ const escapeHTML = (s) =>
     .replaceAll('"', '&quot;')
 const modal = $('modal')
 const date = (d) => new Date(Date.UTC(1936, 0, 1 + d)).toISOString().slice(0, 10).replaceAll('-', '.')
-const flag = (id) => `<span class="flag" style="--color:${color(id)}">${icon('star')}</span>`
 const btn = (act, symbol, title, cls = '', extra = '') =>
   `<button type="button" class="${cls}" data-act="${act}" ${extra}>${icon(symbol)}${title}</button>`
 let ids = new Set(),
@@ -205,15 +206,7 @@ function render() {
   const units = s.divisions.filter((u) => u.owner === id)
   ids = new Set(units.filter((u) => ids.has(u.id)).map((u) => u.id))
   $('nation').innerHTML = flag(id) + nations[id]
-  $('economy').innerHTML = [
-    ['users', '预备役', pool.available.toLocaleString()],
-    ['army', '陆军', army.army + ' 师'],
-    ['factory', '工厂', army.industry],
-    ['supply', '补给', p.supply],
-    ['star', '陆军经验', p.xp],
-  ]
-    .map(([i, t, n]) => '<span>' + icon(i) + '<small>' + t + '</small>' + n + '</span>')
-    .join('')
+  renderResources($('economy'), p, pool, army)
   $('timer').innerHTML =
     '<strong>' +
     date(s.day) +
@@ -323,7 +316,13 @@ function render() {
 }
 function updateBudget() {
   if ($('trainTemplate'))
-    $('requirements').innerHTML = requirements(room.state.players[room.seat], +$('trainTemplate').value)
+    $('requirements').innerHTML = requirements(
+      room.state.players[room.seat],
+      +$('trainTemplate').value,
+      room.seat,
+    )
+  if ($('convert'))
+    $('conversionHint').innerHTML = conversionPreview(room.state, room.seat, ids, +$('convert').value)
 }
 function pickUnits(group, append = false) {
   if (!append) ids.clear()
@@ -388,7 +387,7 @@ document.addEventListener('change', (e) => {
     e.target.blur()
     render()
   }
-  if (e.target.id === 'trainTemplate') updateBudget()
+  if (e.target.id === 'trainTemplate' || e.target.id === 'convert') updateBudget()
 })
 async function interact(b, e) {
   const action = b.dataset.do,
@@ -571,7 +570,8 @@ function help() {
     '作战手册',
     `<h3>战役目标</h3><p>控制 60% 的陆地，或在第 365 天拥有最多省份。同分时依次比较师数和席位。房主可用空格暂停，1 至 5 档控制时间。</p>
  <h3>指挥</h3><p>左键点击或框选己方师，Shift 追加，右键移动或进攻。Shift 右键追加路径，H 停止，Esc 清空选择。中键拖动或 WASD 平移，滚轮缩放。Ctrl 加数字存组，数字键选组。右键底部集团军按钮可调入已选师。</p>
- <h3>陆军兵牌</h3><p>蓝色矩形代表己方与盟友，红色菱形代表交战国，绿色方框代表中立国。师、营、连分别标注 XX、II、I。作战营最多的兵种决定军标，支援连只影响数值。多师驻扎时显示数量最多的军标，悬停可查看各兵种师数。</p>
+ <h3>陆军兵牌</h3><p>兵牌左上角是所属国国旗。蓝色描边为己方，绿色为盟友，灰色为中立国，红色为交战国，金色外圈表示选中。师、营、连分别标注 XX、II、I。作战营最多的兵种决定军标，支援连只影响数值。多师驻扎时显示数量最多的军标，悬停可查看各兵种师数。</p>
+ <h3>装备与补给</h3><p>选中部队查看实有装备与编制需求。强度取兵员与各类必需装备到位率中的最低值。打开「后勤」查看全国余缺，调整生产线补齐缺口。每天零点先补充全国补给和生产装备，再发放到部队与训练队列。鼠标悬停顶部资源可查看来源、用途与预测。</p>
  <h3>建设与动员</h3><p>点击省份建设工厂和工事。动员法案决定预备役上限，非核心人口按顺从度折算。驻军不足会增加抵抗。编制库可复制或修改模板，征募与部署页点选省份后加入队列。每国上限 120 师。</p>
  <h3>外交与战争</h3><p>准备战争目标 5 天后正式宣战。控制敌岸海格可在海军页发起登陆。战斗每 6 小时结算一次，组织度耗尽将撤退，无路可退会被歼灭。核心胜利点剩余 25% 时投降。停战谈判可用战争分数索取领土和赔款。</p>
  <h3>联机</h3><p>管理员在账号管理创建用户。联机大厅可创建或加入 2 至 32 席战局，未认领席位由 AI 操作。保存后从菜单读档可建立新房间。</p>`,

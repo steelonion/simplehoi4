@@ -7,6 +7,62 @@ export const trainingDays = (p, d) => Math.ceil(d.days * (1 + laws[p.law].penalt
 export const equipment = (u, d) =>
   Math.min(1, ...gearKeys.filter((k) => d.needs[k]).map((k) => u.gear[k] / d.needs[k]))
 export const readiness = (u, d) => Math.min(1, u.men / d.people, equipment(u, d))
+
+// Only the current, unpaused training batch competes for equipment at midnight.
+// Returned kit is still carried by the unit until it is processed, not in the depot.
+export function equipmentReport(s, id, conversion) {
+  const p = s.players[id]
+  const rows = gearKeys.map((key) => ({ key, stock: p.stock[key], field: 0, training: 0, returns: 0 }))
+  let underEquipped = 0,
+    training = 0,
+    paused = 0
+  function account(u, d, group) {
+    for (const r of rows) {
+      const gap = d.needs[r.key] - u.gear[r.key]
+      if (gap > 0) r[group] += gap
+      else r.returns -= gap
+    }
+  }
+  for (const u of s.divisions) {
+    if (u.owner !== id) continue
+    const d = conversion?.ids.has(u.id) ? conversion.design : spec(s, u)
+    if (equipment(u, d) < 1) underEquipped++
+    account(u, d, 'field')
+  }
+  for (const q of p.queue) {
+    if (q.paused) {
+      paused += q.recruits.length
+      continue
+    }
+    const d = design(templateOf(p, q).counts)
+    training += q.recruits.length
+    for (const u of q.recruits) account(u, d, 'training')
+  }
+  for (const r of rows) {
+    r.balance = Math.round((r.stock - r.field - r.training) * 1000) / 1000
+  }
+  return { rows, underEquipped, training, paused }
+}
+
+export const supplyIncome = (industry) => 2 + 2 * industry
+function trainingDraw(stock, held, need) {
+  return Math.min(stock, need - held, Math.ceil(need / 4))
+}
+// Project just the automatic midnight flows, in the same priority order as mobilize.
+export function supplyReport(p, industry) {
+  const income = p.defeated ? 0 : supplyIncome(industry)
+  let after = p.supply + income,
+    remaining = 0
+  for (const q of [...p.queue].sort((a, b) => b.priority - a.priority)) {
+    if (q.paused || p.defeated) continue
+    const need = design(templateOf(p, q).counts).supply
+    for (const u of q.recruits) {
+      remaining += Math.max(0, need - u.supply)
+      after -= trainingDraw(after, u.supply, need)
+    }
+  }
+  return { income, after, remaining, draw: p.supply + income - after }
+}
 // A replacement counts once, even though it removes one unit and adds another.
 export function templateCost(before, counts) {
   if (!before) return 5
@@ -243,7 +299,7 @@ export function mobilize(s, map, id) {
       p.stock[k] -= n
     }
     if (q) {
-      const supply = Math.min(p.supply, d.supply - u.supply, Math.ceil(d.supply / 4))
+      const supply = trainingDraw(p.supply, u.supply, d.supply)
       p.supply -= supply
       u.supply += supply
       u.progress = Math.min(

@@ -1,3 +1,4 @@
+import { kitDetails } from './logistics.js'
 import { symbolSVG, divisionSymbol, affiliation } from './symbols.js'
 import { laws, design, products } from '/engine/forces.js'
 import {
@@ -23,7 +24,7 @@ const progress = (text, n) =>
   '</small><progress max="100" value="' +
   n +
   '"></progress>' +
-  Math.floor(n) +
+  (n > 0 && n < 1 ? '&lt;1' : Math.floor(n)) +
   '%</div>'
 const digits = (n) => n.toLocaleString('zh-CN')
 const heading = (text) =>
@@ -39,7 +40,7 @@ function training(s, p, map, at, id) {
       const act = (a, t) => button('queue', t, q.id + '-' + a)
       return (
         '<article><h3 class="counterHeading">' +
-        symbolSVG(divisionSymbol(t.counts)) +
+        symbolSVG(divisionSymbol(t.counts), 'division', 'own', id) +
         t.name +
         ' × ' +
         q.recruits.length +
@@ -64,7 +65,9 @@ function training(s, p, map, at, id) {
           '补给',
           avg((u) => Math.min(1, u.supply / d.supply)),
         ) +
-        q.recruits.map((u, i) => progress('师 ' + (i + 1), u.progress)).join('') +
+        q.recruits
+          .map((u, i) => progress('师 ' + (i + 1), u.progress) + kitDetails(p, u, d, q.paused))
+          .join('') +
         '<div class="wrap">' +
         act('priority', '优先级 ' + priorities[q.priority]) +
         act('pause', q.paused ? '继续' : '暂停') +
@@ -91,13 +94,13 @@ function training(s, p, map, at, id) {
     (jobs || '<p>尚未安排训练</p>')
   )
 }
-export function requirements(p, key) {
+export function requirements(p, key, id) {
   const t = p.templates.find((v) => v.id === key)
   if (!t) return ''
   const d = design(t.counts)
   return (
     '<div class="counterHeading">' +
-    symbolSVG(divisionSymbol(t.counts)) +
+    symbolSVG(divisionSymbol(t.counts), 'division', 'own', id) +
     d.detail +
     '</div>' +
     (d.needs.tank && !p.tech.includes('armor') ? '<small>研究装甲车辆后才能生产坦克。</small>' : '') +
@@ -249,8 +252,13 @@ function lawsView(s, map, id, p) {
 }
 function battles(s, map, b, id) {
   const badge = (u) => {
-    const identity = affiliation(id === u.owner || allied(s, id, u.owner), war(s, id, u.owner))
-    return symbolSVG(divisionSymbol(templateOf(s.players[u.owner], u).counts), 'division', identity)
+    const identity = affiliation(id === u.owner, allied(s, id, u.owner), war(s, id, u.owner))
+    return symbolSVG(
+      divisionSymbol(templateOf(s.players[u.owner], u).counts),
+      'division',
+      identity,
+      u.owner,
+    )
   }
   const info = battleInfo(s, map, b),
     { attack, defend, width, directions } = info
@@ -263,7 +271,11 @@ function battles(s, map, b, id) {
     row('战宽 / 预备队', team.used + ' / ' + team.reserve.length + ' 师') +
     row('人员损失', lost) +
     team.line
-      .map((u) => row(badge(u) + u.name, u.men + ' 人 · 组织 ' + Math.floor(u.org) + '%'))
+      .map(
+        (u) =>
+          row(badge(u) + u.name, u.men + ' 人 · 组织 ' + Math.floor(u.org) + '%') +
+          (u.owner === id ? kitDetails(s.players[id], u, spec(s, u)) : ''),
+      )
       .join('') +
     '</article>'
   return (
@@ -308,7 +320,7 @@ export function drawer({ room, map, view, ids, selected, water, country }) {
       templateList(p) +
       '</select>' +
       button('convert', '转换编制') +
-      '</div>'
+      '</div><div id="conversionHint"></div><div class="equipmentLabel">装备 · 实有 / 编制<button data-panel="logistics">全国库存与赤字</button></div>'
     if (units.length === 1) html += button('rename', '修改番号')
     html += units
       .map((u) => {
@@ -317,7 +329,7 @@ export function drawer({ room, map, view, ids, selected, water, country }) {
           '<button class="unit" data-do="unit" data-key="' +
           u.id +
           '"><b>' +
-          symbolSVG(divisionSymbol(templateOf(p, u).counts)) +
+          symbolSVG(divisionSymbol(templateOf(p, u).counts), 'division', 'own', id) +
           u.name +
           ' · ' +
           templateOf(p, u).name +
@@ -332,6 +344,7 @@ export function drawer({ room, map, view, ids, selected, water, country }) {
           '</small>' +
           progress('组织', u.org) +
           progress('强度', 100 * readiness(u, d)) +
+          kitDetails(p, u, d) +
           '</button>'
         )
       })

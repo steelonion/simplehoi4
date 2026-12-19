@@ -305,19 +305,13 @@ footer span {
   width: 36px;
   height: 24px;
   box-shadow:
-    inset 0 0 0 1px #f6db9f87,
+    0 0 0 1px #f6db9f87,
     0 1px 4px #0007;
-  display: inline-grid;
-  place-items: center;
-  background:
-    linear-gradient(#0003 0 21%, #f5e2b477 21% 26%, transparent 26% 74%, #f5e2b477 74% 79%, #0003 79%),
-    var(--color);
 }
-.flag svg {
-  color: #fff1c7;
-  width: 13px;
-  height: 13px;
-  filter: drop-shadow(0 1px 1px #0005);
+.nato.counter {
+  width: 46px;
+  height: 40px;
+  margin-right: 3px;
 }
 em {
   font: 12px Arial;
@@ -1139,7 +1133,7 @@ dialog:has(.division) .title {
 #top,
 #tabs,
 #economy,
-#economy span,
+#economy .resource,
 #timer,
 #armies,
 .drawerTitle,
@@ -1174,7 +1168,7 @@ dialog:has(.division) .title {
   flex: 1;
   gap: clamp(8px, 2vw, 34px);
 }
-#economy span {
+#economy .resource {
   font-size: 16px;
   gap: 6px;
   font-variant-numeric: tabular-nums;
@@ -1441,7 +1435,7 @@ dialog:has(#command .division) {
   max-width: 82vw;
 }
 @media (max-width: 1130px) {
-  #top #economy small,
+  #top #economy .resource > small,
   #armies span {
     display: none;
   }
@@ -1467,7 +1461,7 @@ dialog:has(#command .division) {
   #top #economy {
     justify-content: space-between;
   }
-  #economy span {
+  #economy .resource {
     font-size: 12px;
   }
   #timer {
@@ -1511,14 +1505,14 @@ dialog:has(#command .division) {
     min-height: 0;
   }
   #game #nation .flag,
-  #economy span:nth-child(5) {
+  #economy .resource:nth-child(5) {
     display: none;
   }
   #game #nation {
     padding: 0;
     min-height: 30px;
   }
-  #economy span {
+  #economy .resource {
     gap: 3px;
   }
   #economy svg {
@@ -1641,5 +1635,202 @@ dialog:has(#command .division) {
   #bill > div {
     min-height: 23px;
     padding-block: 2px;
+  }
+}
+
+/* National resources and logistics */
+.resource {
+  position: relative;
+  min-height: 36px;
+  cursor: help;
+}
+.resource:hover,
+.resource:focus-visible {
+  color: var(--gold);
+}
+.resourceHint {
+  display: none;
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  left: -14px;
+  width: 325px;
+  padding: 14px 16px;
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--light);
+  background: #101c1bfa;
+  border: 1px solid #95835c;
+  border-top: 2px solid var(--gold);
+  box-shadow: 0 8px 24px #0007;
+  pointer-events: none;
+}
+.resource:hover .resourceHint,
+.resource:focus-visible .resourceHint {
+  display: block;
+}
+.resourceHint strong {
+  display: block;
+  font-size: 16px;
+  color: var(--gold);
+  margin-bottom: 6px;
+}
+.resourceHint div {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+.resourceHint p {
+  margin: 8px 0 0;
+  line-height: 1.6;
+  color: #bccbc0;
+}
+.short {
+  color: #ff9a81;
+}
+.surplus {
+  color: #abe0a8;
+}
+.equipmentLabel,
+.stockActions,
+.stockSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.equipmentLabel {
+  font-size: 12px;
+  color: var(--gold);
+  margin: 6px 0;
+}
+#conversionHint {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.kit {
+  width: 100%;
+  display: block;
+  padding-top: 4px;
+  font-size: 12px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.kitRow {
+  display: grid;
+  grid-template-columns: 67px auto 1fr;
+  gap: 6px;
+  padding: 3px 0;
+  border-top: 1px solid #eadbb517;
+}
+.kitRow span:last-child {
+  text-align: right;
+}
+.bottleneck {
+  display: block;
+  margin: 3px 0;
+  background: #ea714218;
+  padding: 3px 6px;
+  border-left: 2px solid currentColor;
+}
+dialog:has(#command[data-tab='logistics']) {
+  width: min(910px, 96vw);
+  max-height: 95dvh;
+}
+#command[data-tab='logistics'] .bar button {
+  min-height: 42px;
+  flex-direction: row;
+}
+.stockReport {
+  font-variant-numeric: tabular-nums;
+}
+.stockSummary,
+.reserveGrid > div {
+  background: #0c18189c;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+}
+.stockSummary b {
+  margin-left: 6px;
+  color: var(--gold);
+}
+.stockReport table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.stockReport th,
+.stockReport td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #eadbb51f;
+  text-align: right;
+}
+.stockReport thead {
+  color: var(--gold);
+  background: #cdb57912;
+  font-size: 13px;
+}
+.stockReport th:first-child {
+  text-align: left;
+}
+.stockReport tbody tr:nth-child(odd) {
+  background: #0714126e;
+}
+.reserveGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.reserveGrid b {
+  float: right;
+  color: var(--gold);
+  font-size: 16px;
+}
+.reserveGrid small {
+  display: block;
+  margin-top: 5px;
+}
+.stockActions {
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.stockActions button {
+  width: auto;
+  min-height: 40px;
+  white-space: nowrap;
+}
+.stockActions .primary {
+  padding-inline: 28px;
+}
+#command .stockReport h3 {
+  font-size: 15px;
+  color: var(--gold);
+  margin: 14px 0 7px;
+}
+#command .stockReport p {
+  margin: 6px 0;
+  line-height: 1.6;
+}
+@media (max-height: 800px) {
+  #command[data-tab='logistics'] fieldset {
+    padding: 12px 20px;
+  }
+  .stockSummary,
+  .reserveGrid > div {
+    padding: 8px 12px;
+  }
+  #command .stockReport h3 {
+    margin-top: 9px;
+  }
+  .stockReport th,
+  .stockReport td {
+    padding-block: 6px;
+  }
+}
+@media (max-width: 1279px) {
+  #tabs button {
+    padding-inline: 11px;
   }
 }
