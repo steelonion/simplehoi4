@@ -58,6 +58,8 @@ test('真实 HTTP 会话：管理员发放账号，32 人同局，第 33 人被�
   assert.equal(save.state.orders.length, 1)
   assert.equal(save.seat, 1)
   assert.ok(!JSON.stringify(save).includes('指挥官'))
+  await clients[1]('create', { save: { ...save, version: save.version - 1 } }, 400)
+  await clients[1]('create', { save: null }, 400)
   const loaded = await clients[1]('create', { save })
   assert.equal(loaded.seat, 1)
   assert.deepEqual(loaded.state, save.state)

@@ -4,7 +4,7 @@ import { generate } from '../engine/map.js'
 import { newGame, command, advance, strength } from '../engine/game.js'
 import { decide } from '../controllers/strategist.js'
 import { stepRoom, createRooms } from '../server/rooms.js'
-import { loadSave } from '../server/saves.js'
+import { loadSave, SAVE_VERSION } from '../server/saves.js'
 
 test('种子复现地图，每省双向相邻，每个阵营的领土连通', () => {
   for (const n of [2, 3, 5, 7, 12, 32]) {
@@ -62,10 +62,10 @@ test('行军、攻占、取消敌方生产、文件恢复与确定性推进', ()
   const cell = game.state.cells[to]
   cell.factories = 0
   command(game, cell.owner, { type: 'factory', from: to })
-  const amount = Math.floor(strength(cell, game.map.land[to])) + 1
+  const amount = Math.floor(strength(cell, game.map.land[to], game.state)) + 1
   game.state.cells[p.id].troops = amount + 1
   command(game, p.home, { type: 'move', from: p.id, to, amount })
-  const file = JSON.parse(JSON.stringify({ version: 2, state: game.state, seat: p.home }))
+  const file = JSON.parse(JSON.stringify({ version: SAVE_VERSION, state: game.state, seat: p.home }))
   const restored = loadSave(file)
   assert.deepEqual(game, restored)
   for (let i = 0; i < 6; i++) {
@@ -77,7 +77,6 @@ test('行军、攻占、取消敌方生产、文件恢复与确定性推进', ()
   assert.equal(cell.factories, 0)
   file.state.orders[1].to = p.id
   assert.throws(() => loadSave(file))
-  assert.throws(() => loadSave({ ...file, version: 3 }))
 })
 
 test('32 阵营全 AI 通过公共指令接口完成战役，终局冻结', () => {

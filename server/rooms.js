@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { check, command, newGame, advance, RuleError } from '../engine/game.js'
 import { decide } from '../controllers/strategist.js'
-import { loadSave } from './saves.js'
+import { loadSave, SAVE_VERSION } from './saves.js'
 
 export function stepRoom(room) {
   const { game, seats } = room
@@ -28,7 +28,8 @@ export function createRooms() {
   const rooms = new Map()
   function create(host, { save, count = 7, seed }) {
     check(rooms.size < 200, '房间已满')
-    const game = save ? loadSave(save) : newGame(seed || randomBytes(4).toString('hex'), count)
+    const game =
+      save === undefined ? newGame(seed || randomBytes(4).toString('hex'), count) : loadSave(save)
     const seats = game.state.players.map(() => null)
     seats[save ? save.seat : 0] = host
     let code
@@ -96,7 +97,7 @@ export function createRooms() {
         room.revision++
         return {}
       case 'save':
-        return { version: 2, seat: actor, state: game.state }
+        return { version: SAVE_VERSION, seat: actor, state: game.state }
       default:
         throw Error('未知操作')
     }

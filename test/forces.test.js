@@ -3,13 +3,14 @@ import assert from 'node:assert/strict'
 import { newGame, advance, command, attackValue, stats, strength } from '../engine/game.js'
 import { cohorts, ledger, sum, tech } from '../engine/forces.js'
 import { sector, control, landingTargets } from '../engine/theater.js'
-import { loadSave } from '../server/saves.js'
+import { loadSave, SAVE_VERSION } from '../server/saves.js'
 import { stepRoom } from '../server/rooms.js'
 
 const tick = (game, n) => {
   for (let i = 0; i < n; i++) advance(game)
 }
-const serialize = (game) => JSON.parse(JSON.stringify({ version: 2, seat: 0, state: game.state }))
+const serialize = (game) =>
+  JSON.parse(JSON.stringify({ version: SAVE_VERSION, seat: 0, state: game.state }))
 const send = (game, order) => command(game, 0, order)
 const empty = () => ledger(() => 0)
 const setup = () => {
@@ -128,25 +129,24 @@ test('登陆受制海权与运输船限制，海战失去优势则折返', () =>
   assert.equal(s.cells[to].owner, 1)
 })
 
-test('旧版存档无损迁移，新存档拒绝非法编制、科技、任务与装备', () => {
+test('只接受当前存档格式，拒绝缺失或不匹配的版本号', () => {
+  const file = serialize(setup().g)
+  for (const version of [undefined, SAVE_VERSION - 1, SAVE_VERSION + 1, String(SAVE_VERSION)]) {
+    assert.throws(() => loadSave({ ...file, version }), /存档版本/)
+  }
+})
+
+test('存档必须包含完整的编制、科技、任务与装备数据', () => {
   const { g, from, capital } = setup()
   send(g, { type: 'recruit', from })
   send(g, { type: 'move', from, to: capital.links[0], amount: 3 })
-  const file = serialize(g)
-  file.version = 1
-  file.state.players = file.state.players.map(({ people, supply }) => ({ people, supply }))
-  for (const c of file.state.cells) delete c.units
-  for (const o of file.state.orders) {
-    delete o.template
-    delete o.units
-    delete o.landing
-  }
-  const migrated = loadSave(file)
-  assert.equal(migrated.state.orders[0].template, '3000')
-  assert.deepEqual(migrated.state.orders[1].units, {})
-  tick(migrated, 4)
-  assert.equal(migrated.state.cells[from].troops, 12)
+  assert.deepEqual(loadSave(serialize(g)), g)
   for (const mutate of [
+    (s) => delete s.players[0].tech,
+    (s) => delete s.cells[from].units,
+    (s) => delete s.orders[0].template,
+    (s) => delete s.orders[1].units,
+    (s) => delete s.orders[1].landing,
     (s) => (s.cells[from].units = { 3200: 1000 }),
     (s) => (s.players[0].stock.rifle = -1),
     (s) => (s.players[0].tech = ['armor']),

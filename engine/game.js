@@ -69,9 +69,8 @@ export function stats(s, id) {
 }
 
 export function strength(cell, region, s) {
-  const bonus = s
-    ? (s.players[cell.owner].tech.includes('drill') ? 0.1 : 0) + support(s, cell.owner, region.id)
-    : 0
+  const bonus =
+    (s.players[cell.owner].tech.includes('drill') ? 0.1 : 0) + support(s, cell.owner, region.id)
   return (
     power(cell.troops, cell.units, 'defense') *
     (1 + defense[region.type] / 100 + 0.25 * cell.fort + bonus)

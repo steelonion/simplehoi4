@@ -1,22 +1,15 @@
-import { check, costs, newGame } from '../engine/game.js'
-import {
-  basic,
-  initialForces,
-  validTemplate,
-  tech,
-  linesAllowed,
-  ledger,
-  products,
-  sum,
-} from '../engine/forces.js'
+import { check, costs } from '../engine/game.js'
+import { generate } from '../engine/map.js'
+import { basic, validTemplate, tech, linesAllowed, ledger, products, sum } from '../engine/forces.js'
 import { hasPort, seas } from '../engine/theater.js'
+
+export const SAVE_VERSION = 2
 
 const integer = (v, upper, lower = 0) => Number.isInteger(v) && v >= lower && v <= upper
 const known = (key) => typeof key === 'string' && Object.hasOwn(tech, key)
-function readPlayer(data, industry, coast, day, count, legacy) {
+function readPlayer(data, industry, coast, day, count) {
   const { people, supply } = data
   check(integer(people, 1000000) && integer(supply, 10000000))
-  if (legacy) return { people, supply, ...initialForces(industry) }
   const { lines, template, research, air, fleet } = data
   check(Array.isArray(data.tech) && data.tech.length <= Object.keys(tech).length)
   const done = []
@@ -63,8 +56,7 @@ function readPlayer(data, industry, coast, day, count, legacy) {
   check(fleet === null || (coast && integer(fleet, seas.length - 1) && p.stock.escort > 0))
   return p
 }
-function readUnits(units, total, p, legacy) {
-  if (legacy) return {}
+function readUnits(units, total, p) {
   check(units && typeof units === 'object' && !Array.isArray(units))
   for (const [key, n] of Object.entries(units))
     check(key !== basic && validTemplate(key, p) && integer(n, total, 1))
@@ -72,13 +64,13 @@ function readUnits(units, total, p, legacy) {
   return { ...units }
 }
 export function loadSave(save) {
-  check([1, 2].includes(save?.version), '不支持此存档版本')
-  const legacy = save.version === 1
+  check(save?.version === SAVE_VERSION, '存档版本与当前游戏不符')
+  check(save.state)
   const { seed, players, cells, day, orders, logs, winner } = save.state
   check(Array.isArray(players) && Array.isArray(cells) && integer(day, 365))
-  const game = newGame(seed, players.length)
+  const map = generate(seed, players.length)
   const player = (v) => integer(v, players.length - 1)
-  check(player(save.seat) && cells.length === game.map.land.length)
+  check(player(save.seat) && cells.length === map.land.length)
   check(winner === null ? day < 365 : player(winner))
   check(
     Array.isArray(orders) &&
@@ -93,9 +85,9 @@ export function loadSave(save) {
     industry[owner] += factories
   }
   const countries = players.map((data, id) =>
-    readPlayer(data, industry[id], hasPort({ cells }, game.map, id), day, cells.length, legacy),
+    readPlayer(data, industry[id], hasPort({ cells }, map, id), day, cells.length),
   )
-  game.state = {
+  const state = {
     seed,
     day,
     winner,
@@ -107,7 +99,7 @@ export function loadSave(save) {
         troops,
         factories,
         fort,
-        units: readUnits(units, troops, countries[owner], legacy),
+        units: readUnits(units, troops, countries[owner]),
       }
     }),
     orders: orders.map(({ actor, from, type, due, to, amount, template, units, landing }) => {
@@ -116,14 +108,13 @@ export function loadSave(save) {
       check(!occupied.has(key))
       occupied.add(key)
       if (type === 'move') {
-        if (legacy) landing = false
         check(
           typeof landing === 'boolean' && integer(amount, 1000000, 1) && integer(to, cells.length - 1),
         )
         check(
           landing
-            ? from !== to && game.map.land[from].coast && game.map.land[to].coast
-            : game.map.land[from].links.includes(to),
+            ? from !== to && map.land[from].coast && map.land[to].coast
+            : map.land[from].links.includes(to),
         )
         return {
           actor,
@@ -133,12 +124,11 @@ export function loadSave(save) {
           amount,
           due,
           landing,
-          units: readUnits(units, amount, countries[actor], legacy),
+          units: readUnits(units, amount, countries[actor]),
         }
       }
       check(typeof type === 'string' && Object.hasOwn(costs, type) && actor === cells[from].owner)
       if (type === 'recruit') {
-        if (legacy) template = basic
         check(validTemplate(template, countries[actor]))
         return { actor, type, from, due, template }
       }
@@ -155,5 +145,5 @@ export function loadSave(save) {
       return { day: d, text, who }
     }),
   }
-  return game
+  return { map, state }
 }
